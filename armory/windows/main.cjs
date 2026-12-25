@@ -29,7 +29,7 @@ function createWindow() {
   web.on("will-navigate", (event, url) => {
     if (url === start) return;
     event.preventDefault();
-    if (/^d3gear:show\/[A-Za-z0-9_-]{1,24000}$/.test(url)) {
+    if (/^d3gear:(?:show|pack)\/[A-Za-z0-9_-]{1,24000}$/.test(url)) {
       shell.openExternal(url).catch(() => dialog.showErrorBox("浮层不可用", "请安装 D3Tools 2.6 或更新版本。"));
     }
   });

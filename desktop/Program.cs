@@ -18,7 +18,7 @@ partial class Watch {
         if (args.Length > 0 && args[0] == "/overlay") {
             if (args.Length != 2) return;
             try {
-                GearCard card = GearCard.Parse(args[1]);
+                GearCard[] card = GearCard.Parse(args[1]);
                 new OverlayApp(card).Run(new[] { args[1] });
             } catch (Exception error) {
                 MessageBox.Show(error.Message, "无法打开游戏浮层");
