@@ -10,11 +10,24 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
-[assembly: AssemblyVersion("2.4.3.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
 
 partial class Watch : Form {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Settings = @"Software\D3Watch";
+    static void OpenArmory(object sender, EventArgs args) {
+        string page = Path.Combine(Application.StartupPath, "armory", "index.html");
+        if (!File.Exists(page)) {
+            MessageBox.Show("找不到配装工坊，请保留程序旁的 armory 文件夹或重新安装 D3Watch。", "配装工坊");
+            return;
+        }
+        try {
+            Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });
+        } catch (Exception error) {
+            MessageBox.Show(error.Message, "无法打开配装工坊");
+        }
+    }
+
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Log = Path.Combine(Local,"D3Watch","D3Watch.log");
     static readonly string[] Games = {"Diablo III","Diablo III64","Diablo IIIra","Diablo III64ra"};
@@ -65,7 +78,7 @@ partial class Watch : Form {
         return box;
     }
     Watch() {
-        Text="暗黑 III 与魔兽世界诊断   ·   D3Watch 2.4.3";
+        Text="暗黑 III 与魔兽世界诊断   ·   D3Watch 2.5.0";
         Font=new Font("Microsoft YaHei UI",10);
         BackColor=Paper;
         ForeColor=Color.FromArgb(28,46,71);
@@ -113,6 +126,7 @@ partial class Watch : Form {
         tray.Text="暗黑 III 与魔兽世界诊断";
         tray.ContextMenuStrip=new ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("打开监控",null,delegate {Restore();});
+        tray.ContextMenuStrip.Items.Add("配装工坊",null,OpenArmory);
         tray.ContextMenuStrip.Items.Add("退出程序",null,delegate {ExitWatch();});
         tray.BalloonTipClicked+=delegate {Restore();Page(false);Choose(0);if(events.Items.Count>0) events.SelectedIndex=0;};
         tray.DoubleClick+=delegate {Restore();};
@@ -123,7 +137,7 @@ partial class Watch : Form {
         FormClosed+=delegate {FinishReport(true); if(diskQuery!=IntPtr.Zero) PdhCloseQuery(diskQuery);sampling.Stop(); if(starts!=null) starts.Dispose(); timer.Stop(); tray.Dispose(); reference.Dispose();};
         timer.Tick+=delegate {if(show!=null && show.WaitOne(0)) Restore(); Poll();};
         sampling.Tick+=delegate {Sample();};
-        Shown+=delegate {live=true;TraceLaunches(); sampling.Start(); Sample(); Record("图形版 2.4.3 已启动"); timer.Start(); Poll();};
+        Shown+=delegate {live=true;TraceLaunches(); sampling.Start(); Sample(); Record("图形版 2.5.0 已启动"); timer.Start(); Poll();};
     }
     void Restore() {Show(); if(WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal; Activate();}
     void ExitWatch() {exiting=true; Close();}

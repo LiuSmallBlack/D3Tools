@@ -68,9 +68,10 @@ partial class Watch {
         config=Nav(side,"监控设置","",139,delegate {Page(true);});
         Nav(side,"事件报告","",184,ShowReports);
         Nav(side,"导出诊断","",229,Export);
-        nowBattle=Service(side,"战网账号",299);
-        nowGame=Service(side,"暗黑 III",368);
-        wowStatus=Service(side,"魔兽世界",437);
+        Nav(side,"配装工坊","",274,OpenArmory);
+        nowBattle=Service(side,"战网账号",334);
+        nowGame=Service(side,"暗黑 III",403);
+        wowStatus=Service(side,"魔兽世界",472);
         Nav(side,"收至托盘","",565,delegate {Hide();});
         Nav(side,"退出程序","",610,delegate {ExitWatch();});
         foreach(var panel in new[]{dashboard,options}) {
@@ -174,10 +175,10 @@ partial class Watch {
         side.Size=new Size(rail,height);
         brand.Visible=!compact;
         foreach(Label label in side.Controls.OfType<Label>().Where(l=>l!=brand))
-            label.Visible=!compact && height>=Px(612);
+            label.Visible=!compact && height>=Px(650);
         for(int i=0;i<navigation.Count;i++) {
             int inset=Px(compact?10:14);
-            int y=i<4?Px(94+45*i):height-Px(i==4?108:63);
+            int y=i<navigation.Count-2 ? Px(94+45*i) : height-Px(i==navigation.Count-2 ? 108 : 63);
             navigation[i].SetBounds(inset,y,rail-2*inset,overview.Height);
         }
         side.Invalidate();

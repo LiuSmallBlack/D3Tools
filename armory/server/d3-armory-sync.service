@@ -1,0 +1,14 @@
+[Unit]
+Description=D3 Armory public leaderboard and equipment sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=d3-armory-sync
+WorkingDirectory=/opt/d3-armory/server
+ExecStart=/usr/bin/python3 -B sync.py
+TimeoutStartSec=5min
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=/opt/d3-armory/server/cache /opt/d3-armory/site/live

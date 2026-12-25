@@ -5,3 +5,8 @@
 bin/
 obj/
 .vs/
+.DS_Store
+node_modules/
+__pycache__/
+armory/server/cache/
+armory/site/

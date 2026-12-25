@@ -1,0 +1,8 @@
+{
+  "name": "d3-armory",
+  "productName": "D3 Armory",
+  "version": "1.4.0",
+  "main": "main.cjs",
+  "private": true,
+  "description": "暗黑3配装工坊"
+}
