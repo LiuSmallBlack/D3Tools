@@ -2,6 +2,7 @@ const gearOverlay = (() => {
   let popup, lastActor, index, actorKey;
   const labels = (keys) => keys.map((key) => stats[key][0]).join(" · ");
 
+  let view = 0;
   let choice = "draft";
   function builds() {
     const list = [{ key: "draft", label: "当前", build: b }];
@@ -44,15 +45,42 @@ const gearOverlay = (() => {
         parts[i], items[entry.id]?.name || "空位",
         labels(entry.must.filter((key) => !stats[key][1])),
         labels(entry.must.filter((key) => stats[key][1])), labels(entry.alt),
+        i, itemSprite(entry.id, i), gearColor(items[entry.id]),
       ]);
     }
     const start = rows.findIndex(([slot]) => slot === slotNames()[selected]);
     return { rows, start: Math.max(0, start) };
   }
 
+  function skillRows(actor, follower) {
+    if (follower) {
+      const data = followers[actor.hero];
+      const all = actor.gear[13].id === data.relics[1];
+      const names = all ? data.skills : actor.skills.map((i) => data.skills[i]);
+      return names.map((name, i) => ["技能 " + (i + 1), name]);
+    }
+    const hero = heroes[actor.hero];
+    const rows = actor.active.map(([key, rune], i) => {
+      const skill = hero.skills[key];
+      return [["左键", "右键", "1", "2", "3", "4"][i], skill?.[0] || "未选择",
+        skill ? skill[1]?.[rune] || "无符文" : ""];
+    });
+    return rows.concat(actor.passive.map((key) => ["被动", hero.passive[key] || "未选择"]));
+  }
+
+  function powers(build) {
+    return cubeLabels(build).map((label, i) => {
+      const id = build.cube[i];
+      const inferred = i === 2 && id === royal && sourceProfile(build)?.inferredRoyal;
+      return [label, items[id]?.name || "未选择", inferred ? "按套装推断" : ""];
+    });
+  }
+
   function serialize(title, actor, kind, flow) {
     const { rows, start } = snapshot(actor, kind !== "hero");
-    return [[title.slice(0, 80), start, kind, flow], ...rows]
+    const skills = skillRows(actor, kind !== "hero").map((row) => ["S", ...row]);
+    const cube = kind === "hero" ? powers(actor).map((row) => ["C", ...row]) : [];
+    return [[title.slice(0, 80), start, kind, flow], ...rows, ...skills, ...cube]
       .map((row) => row.map((field) => String(field).replace(/[\t\r\n]/g, " ")).join("\t"))
       .join("\n");
   }
@@ -99,8 +127,8 @@ const gearOverlay = (() => {
     show("游戏浮层",
       '<p>建议游戏使用无边框窗口。可在浮层中切换角色和三名随从。</p>' +
       '<a class="overlayLaunch">正在准备流派…</a>' +
-      '<p>安装 D3Tools 2.6.2 及以上版本后允许浏览器打开应用。<span id="overlayCount"></span></p>' +
-      '<p>按住 Ctrl + Alt，↑ ↓ 切流派，← → 切部位，F 切随从，L 切换鼠标穿透。</p>' +
+      '<p>安装 D3Tools 2.7.0 及以上版本后允许浏览器打开应用。<span id="overlayCount"></span></p>' +
+      '<p>按住 Ctrl + Alt，↑ ↓ 切流派，← → 切部位，F 切随从，V 切词条、技能和萃取，L 切换鼠标穿透。</p>' +
       '<a href="https://github.com/LiuSmallBlack/D3Tools/releases/latest/download/D3Tools-Setup.exe">下载 Windows 安装包</a><hr>' +
       btn("overlayWeb", pip ? "浏览器置顶画中画" : "打开独立小窗", "ExternalLink") +
       '<p>' + (pip ? '画中画随编辑同步更新。' : '普通小窗可用 PowerToys 的 Win + Ctrl + T 置顶。') + '</p>',
@@ -122,25 +150,49 @@ const gearOverlay = (() => {
     const people = actors(build);
     const actor = people.find(([key]) => key === actorKey)[2];
     const { rows, start } = snapshot(actor, actorKey !== "hero");
-    const title = titleOf(entry);
+
     if (lastActor !== currentActor()) index = start;
     lastActor = currentActor();
     if (typeof step === "string") index = Math.max(0, rows.findIndex(([name]) => name === step));
     else index = (index + step + rows.length) % rows.length;
-    const [slot, item, ...groups] = rows[index];
+    const [slot, item, primary, secondary, alternate] = rows[index];
+    const groups = [primary, secondary, alternate];
     const doc = popup.document;
-    doc.title = slot + " · " + item;
-    doc.body.innerHTML = '<select id="flow" aria-label="切换流派">' +
-      options(list.map((x) => [x.key, titleOf(x)]), choice) + '</select><select id="actor" aria-label="角色与随从">' +
-      options(people, actorKey) + '</select><header><button aria-label="上一件">‹</button><select aria-label="装备部位">' +
-      options(rows.map(([name], i) => [i, name]), index) + '</select><button aria-label="下一件">›</button></header>' +
-      '<small>' + e(title) + '</small><h2>' + e(item) + '</h2>' +
+    const tabs = ["词条", "技能", "萃取"];
+    const rails = gearRails(actorKey !== "hero").map((parts) => {
+      const buttons = parts.map((part) => {
+        const pos = rows.findIndex((row) => row[5] === part);
+        if (pos < 0) return "";
+        const [name, gear] = rows[pos];
+        const label = e(name + " · " + gear);
+        return '<button data-slot="' + pos + '" title="' + label + '" aria-label="' + label +
+          '" aria-pressed="' + (!view && index === pos) + '" class="' + rows[pos][7] + '">' +
+          itemIcon(actor.gear[part].id, part) + '<span>' + e(name) + '</span></button>';
+      });
+      return '<aside>' + buttons.join("") + '</aside>';
+    });
+    let middle = '<small>' + e(slot) + '</small><h2>' + e(item) + '</h2>' +
       groups.map((text, i) => text ? '<section><b>' + ["主要", "次要", "备选"][i] + '</b><div>' +
         text.split(" · ").map((stat) => '<div>' + e(stat) + '</div>').join('') + '</div></section>' : '').join('') +
       (groups.some(Boolean) ? '' : '<small>未选择词条</small>');
-    const [prev, next] = doc.querySelectorAll("button");
-    prev.onclick = () => refresh(-1);
-    next.onclick = () => refresh(1);
+    if (view) {
+      const lines = view === 1 ? skillRows(actor, actorKey !== "hero") : powers(build);
+      middle = (view === 2 ? '<h2>角色 · 卡奈魔盒</h2>' : '') + lines.map(([key, value, detail]) =>
+        '<section><b>' + e(key) + '</b><div>' + e(value) +
+        (detail ? '<small>' + e(detail) + '</small>' : '') + '</div></section>').join('');
+    }
+    doc.title = view ? tabs[view] : slot + " · " + item;
+    doc.body.innerHTML = '<header><select id="flow" aria-label="切换流派">' +
+      options(list.map((x) => [x.key, titleOf(x)]), choice) + '</select><select id="actor" aria-label="角色与随从">' +
+      options(people, actorKey) + '</select></header><main>' + rails[0] + '<article><nav>' +
+      tabs.map((label, i) => '<button aria-pressed="' + (i === view) + '">' + label + '</button>').join('') +
+      '</nav><div class="details" aria-live="polite">' + middle + '</div></article>' + rails[1] + '</main>';
+    doc.querySelectorAll("nav button").forEach((button, i) => {
+      button.onclick = () => { view = i; refresh(); };
+    });
+    doc.querySelectorAll("[data-slot]").forEach((button) => {
+      button.onclick = () => { view = 0; index = Number(button.dataset.slot); refresh(); };
+    });
     doc.querySelector("#flow").onchange = (event) => {
       choice = event.target.value;
       refresh(slot);
@@ -149,33 +201,29 @@ const gearOverlay = (() => {
       actorKey = event.target.value;
       refresh(slot);
     };
-    doc.querySelector("header select").onchange = (event) => {
-      index = Number(event.target.value);
-      refresh();
-    };
+
   }
 
   async function openWeb() {
     try {
       if (!popup || popup.closed) {
         popup = window.documentPictureInPicture
-          ? await window.documentPictureInPicture.requestWindow({ width: 342, height: 510 })
-          : window.open("", "_blank", "popup,width=342,height=510");
+          ? await window.documentPictureInPicture.requestWindow({ width: 424, height: 566 })
+          : window.open("", "_blank", "popup,width=424,height=566");
         if (!popup) throw new Error();
-        const style = popup.document.createElement("style");
-        style.textContent =
-          "body{background:#111215;color:#f2ece3;font:15px/1.6 system-ui;margin:14px;overflow-wrap:anywhere}" +
-          "#flow,#actor{width:100%;margin-bottom:8px;text-align:left}header{display:flex;gap:8px;margin-bottom:10px}select,button{background:#232125;color:#efcc90;border:1px solid #635133;border-radius:5px;height:32px;font-size:16px}" +
-          "button{width:44px;cursor:pointer}select{flex:1;text-align:center}small{color:#bcb7af}h2{font-size:19px;color:#f0bd76;margin:2px 0 10px}" +
-          "section{display:grid;grid-template-columns:45px 1fr;border-top:1px solid #333;padding:4px 0}b{color:#9acbaf;font-weight:500}section+section b{color:#b3bccc}";
+        const style = popup.document.createElement("link");
+        style.rel = "stylesheet";
+        style.href = new URL("overlay.css?v=270", location.href).href;
         popup.document.head.append(style);
         popup.document.onkeydown = (event) => {
           if (event.target.tagName === "SELECT") return;
+          if (["ArrowLeft", "ArrowRight"].includes(event.key)) view = 0;
           if (event.key === "ArrowLeft") refresh(-1);
           if (event.key === "ArrowRight") refresh(1);
         };
       }
       dialog.close();
+      view = 0;
       lastActor = undefined;
       refresh();
       popup.focus();

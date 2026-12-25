@@ -22,7 +22,7 @@ for (const filename of [
   "index.html",
   "style.css",
   "app.js",
-  "overlay.js",
+  "overlay.css", "overlay.js",
   "live.js",
   "model.js",
   "catalog.js",

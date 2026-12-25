@@ -59,7 +59,7 @@ const art = (c, cls = "") => {
   const i = portraitIndex[c];
   return `<div class="art ${cls} ${i < 0 ? "hunter" : ""}" style="--x:${(i % 3) * 50}%;--y:${Math.floor(i / 3) * 100}%"></div>`;
 };
-const itemIcon = (id, j = 0) => {
+const itemSprite = (id, j = 0) => {
   const x = items[id];
   let i = j;
   if (x) {
@@ -96,6 +96,11 @@ const itemIcon = (id, j = 0) => {
           ? 10
           : slotIds.indexOf(x.slot));
   }
+  return x ? i : -1;
+};
+const itemIcon = (id, j = 0) => {
+  const x = items[id];
+  const i = itemSprite(id, j);
   return `<span class="loot ${gearColor(x)}">${x ? `<span style="background-position:${(i % 5) * 25}% ${Math.floor(i / 5) * 25}%"></span>` : icon("Plus")}</span>`;
 };
 function toast(txt) {
@@ -204,6 +209,9 @@ function render() {
       <aside class="panel overview">${overview()}</aside>
     </div>`;
 }
+function gearRails(follower) {
+  return [[0, 1, 2, 3, 9, 11, ...(follower ? [13] : [])], [8, 4, 5, 6, 10, 12, 7]];
+}
 function figurePanel() {
   const follower = tab === 4;
   const actor = currentActor();
@@ -218,11 +226,7 @@ function figurePanel() {
   if (!actor)
     return `<div class="actorTabs">${toggles}</div><p>选择随从后可编辑其装备。</p>`;
   const keys = slotNames();
-  const positions = [
-    [0, 1, 2, 3, 9, 11],
-    [8, 4, 5, 6, 10, 12, 7],
-  ];
-  if (follower) positions[0].push(13);
+  const positions = gearRails(follower);
   const rails = positions
     .map(
       (group) =>

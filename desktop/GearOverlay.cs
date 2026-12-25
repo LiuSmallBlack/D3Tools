@@ -41,14 +41,17 @@ internal sealed class GearOverlay : Form
 
     private const int ExtendedStyle = -20, Transparent = 0x20, HotKey = 0x0312;
     private readonly Label title = new Label();
-    private readonly Label slot = new Label();
+    private readonly Panel details = new Panel { AutoScroll = true };
+    private readonly Button[] tabs = { new Button(), new Button(), new Button() };
+    private readonly Button[] gear = new Button[14];
+    private readonly ToolTip tooltip = new ToolTip();
+    private readonly ImageList icons = new ImageList();
+    private int view;
+    private bool viewKey;
     private readonly Label hint = new Label();
-    private readonly Label item = new Label();
-    private readonly Label[] groups = { new Label(), new Label(), new Label() };
     private readonly TrackBar opacity = new TrackBar();
     private readonly Button pin = new Button();
     private readonly ComboBox actor = new ComboBox();
-    private readonly Label[] categories = { new Label(), new Label(), new Label() };
     private readonly ComboBox flow = new ComboBox();
     private GearCard[] cards;
     private GearCard card;
@@ -66,17 +69,17 @@ internal sealed class GearOverlay : Form
         TopMost = true;
         Opacity = 0.88;
         StartPosition = FormStartPosition.Manual;
-        Width = 358;
+        ClientSize = new Size(438, 638);
         AutoScaleMode = AutoScaleMode.None;
-        AddLabel(title, 13, 4, 296, 34, Color.Silver);
+        AddLabel(title, 13, 4, 370, 34, Color.Silver);
         title.Cursor = Cursors.SizeAll;
         title.MouseDown += delegate { dragStart = PointToClient(Cursor.Position); };
         title.MouseMove += delegate(object sender, MouseEventArgs e) {
             if (e.Button == MouseButtons.Left)
                 Location = new Point(Cursor.Position.X - dragStart.X, Cursor.Position.Y - dragStart.Y);
         };
-        AddButton(new Button(), "×", 310, 5, 38, delegate { Close(); });
-        flow.SetBounds(12, 44, 334, 30);
+        AddButton(new Button(), "×", 390, 5, 38, delegate { Close(); });
+        flow.SetBounds(10, 44, 264, 30);
         flow.DropDownStyle = ComboBoxStyle.DropDownList;
         flow.DropDownWidth = 490;
         flow.AccessibleName = "切换流派";
@@ -90,7 +93,7 @@ internal sealed class GearOverlay : Form
             actor.SelectedIndex = previous;
         };
         Controls.Add(flow);
-        actor.SetBounds(12, 81, 334, 30);
+        actor.SetBounds(280, 44, 148, 30);
         actor.DropDownStyle = ComboBoxStyle.DropDownList;
         actor.AccessibleName = "角色与随从";
         actor.SelectedIndexChanged += delegate {
@@ -99,24 +102,23 @@ internal sealed class GearOverlay : Form
             card = cards[flow.SelectedIndex].People[actor.SelectedIndex];
             index = Array.FindIndex(card.Rows, row => row[0] == part);
             if (index < 0) index = card.Start;
-            MoveSlot(0);
+            RenderCard();
         };
         Controls.Add(actor);
-        AddButton(new Button(), "‹", 12, 119, 45, delegate { MoveSlot(-1); });
-        AddLabel(slot, 59, 119, 240, 31, Color.Wheat);
-        slot.TextAlign = ContentAlignment.MiddleCenter;
-        AddButton(new Button(), "›", 301, 119, 45, delegate { MoveSlot(1); });
-        AddLabel(item, 14, 157, 330, 38, Color.FromArgb(247, 188, 101));
-        item.Font = new Font(Font.FontFamily, 13, FontStyle.Bold);
-        foreach (Label label in categories) AddLabel(label, 14, 0, 52, 26, Color.Wheat);
-        foreach (Label group in groups) AddLabel(group, 70, 0, 274, 40, Color.WhiteSmoke);
-        groups[1].ForeColor = Color.LightBlue;
-        groups[2].ForeColor = Color.Silver;
-        AddLabel(hint, 14, 0, 335, 46, Color.Wheat);
+        LoadIcons();
+        string[] names = { "词条", "技能", "萃取" };
+        for (int i = 0; i < tabs.Length; i++) {
+            int page = i;
+            AddButton(tabs[i], names[i], 84 + i * 91, 83, 88, delegate { view = page; RenderDetails(); });
+        }
+        details.SetBounds(84, 122, 270, 411);
+        Controls.Add(details);
+        AddLabel(hint, 12, 581, 414, 48, Color.Wheat);
         hint.Font = new Font(Font.FontFamily, 9);
-        AddButton(pin, "鼠标穿透", 12, 0, 108, delegate { ToggleLock(); });
-        opacity.Left = 125;
-        opacity.Width = 220;
+        AddButton(pin, "鼠标穿透", 12, 546, 108, delegate { ToggleLock(); });
+        opacity.Left = 132;
+        opacity.Top = 550;
+        opacity.Width = 298;
         opacity.Maximum = 100;
         opacity.Minimum = 35;
         opacity.Value = 88;
@@ -126,7 +128,7 @@ internal sealed class GearOverlay : Form
         Controls.Add(opacity);
         Display(initial);
         Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        Location = new Point(area.Right - Width - 18, area.Top + 40);
+        Location = new Point(area.Right - Width - 18, area.Top + Math.Max(0, Math.Min(40, area.Height - Height)));
     }
 
     private void AddLabel(Label label, int x, int y, int width, int height, Color color)
@@ -160,36 +162,126 @@ internal sealed class GearOverlay : Form
         flow.EndUpdate();
     }
 
+    private void LoadIcons()
+    {
+        icons.ImageSize = new Size(38, 38);
+        icons.ColorDepth = ColorDepth.Depth32Bit;
+        using (var stream = typeof(GearOverlay).Assembly.GetManifestResourceStream("GearIcons.png"))
+        using (var sheet = new Bitmap(stream)) {
+            for (int i = 0; i < 25; i++) {
+                var source = new Rectangle(i % 5 * 60, i / 5 * 60, 60, 60);
+                icons.Images.Add(sheet.Clone(source, sheet.PixelFormat));
+            }
+        }
+        for (int i = 0; i < gear.Length; i++) {
+            int part = i;
+            var button = new Button { ImageList = icons, TextImageRelation = TextImageRelation.ImageAboveText,
+                Font = new Font(Font.FontFamily, 9), UseMnemonic = false, Padding = Padding.Empty };
+            AddButton(button, "", 0, 0, 66, delegate { index = part; MoveSlot(0); });
+            gear[i] = button;
+        }
+    }
+
+    private void RenderCard()
+    {
+        int[][] rails = { new[] { 0, 1, 2, 3, 9, 11, 13 }, new[] { 8, 4, 5, 6, 10, 12, 7 } };
+        foreach (Button button in gear) button.Visible = false;
+        for (int side = 0; side < rails.Length; side++) {
+            var indices = new System.Collections.Generic.List<int>();
+            foreach (int part in rails[side]) {
+                for (int i = 0; i < card.Rows.Length; i++) {
+                    string[] row = card.Rows[i];
+                    int id = row[0] == "专属物品" ? 13 : i;
+                    if (row.Length == 8 && !int.TryParse(row[5], out id)) continue;
+                    if (part == id) indices.Add(i);
+                }
+            }
+            for (int n = 0; n < indices.Count; n++) {
+                int i = indices[n];
+                string[] row = card.Rows[i];
+                Button button = gear[i];
+                button.SetBounds(side == 0 ? 9 : 363, 82 + n * 456 / indices.Count, 66, 456 / indices.Count - 3);
+                button.Text = row[0] == "专属物品" ? "专属" : row[0];
+                button.AccessibleName = row[0] + " · " + row[1];
+                tooltip.SetToolTip(button, button.AccessibleName);
+                int sprite;
+                button.ImageIndex = row.Length == 8 && int.TryParse(row[6], out sprite) && sprite >= 0 && sprite < 25 ? sprite : -1;
+                button.BackColor = row.Length == 8 && row[7] == "set" ? Color.FromArgb(19, 44, 34) : Color.FromArgb(39, 32, 25);
+                button.Visible = true;
+            }
+        }
+        RenderDetails();
+    }
+
     private void MoveSlot(int step)
     {
         index = (index + step + card.Rows.Length) % card.Rows.Length;
-        title.Text = "流派 " + (flow.SelectedIndex + 1) + " / " + cards.Length + "    " + card.Title;
-        string[] row = card.Rows[index];
-        slot.Text = row[0] + "    " + (index + 1) + " / " + card.Rows.Length;
-        item.Text = row[1];
-        int y = item.Bottom;
-        string[] names = { "主要", "次要", "备选" };
-        for (int i = 0; i < groups.Length; i++) {
-            Label label = groups[i];
-            string text = row[i + 2];
-            categories[i].Visible = label.Visible = text.Length > 0 || i == 0;
-            if (text.Length == 0 && i > 0) continue;
-            categories[i].Text = names[i];
-            categories[i].Top = y + 2;
-            label.Text = text.Length > 0 ? text.Replace(" · ", Environment.NewLine) : "未选择";
-            label.Top = y;
-            label.Height = TextRenderer.MeasureText(label.Text, Font, new Size(label.Width, 0),
-                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 12;
-            y = label.Bottom;
+        view = 0;
+        RenderDetails();
+    }
+
+    private void AddLine(string text, int x, int y, int width, Color color)
+    {
+        var label = new Label { Text = text, UseMnemonic = false, ForeColor = color };
+        int height = TextRenderer.MeasureText(text, Font, new Size(width, 0),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+        label.SetBounds(x, y, width, height + 3);
+        details.Controls.Add(label);
+    }
+
+    private void RenderDetails()
+    {
+        title.Text = "流派 " + (flow.SelectedIndex + 1) + " / " + cards.Length + "    " + cards[flow.SelectedIndex].Title;
+        for (int i = 0; i < gear.Length; i++) {
+            bool active = view == 0 && i == index;
+            gear[i].FlatAppearance.BorderColor = active ? Color.Orange : Color.FromArgb(103, 88, 66);
+            gear[i].FlatAppearance.BorderSize = active ? 2 : 1;
+            gear[i].ForeColor = active ? Color.Orange : Color.Wheat;
         }
-        pin.Top = y + 8;
-        opacity.Top = pin.Top + 3;
-        hint.Top = pin.Bottom + 5;
-        Height = hint.Bottom + 6;
-        if (IsHandleCreated) {
-            Rectangle area = Screen.FromControl(this).WorkingArea;
-            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+        for (int i = 0; i < tabs.Length; i++) {
+            tabs[i].BackColor = i == view ? Color.FromArgb(226, 160, 72) : BackColor;
+            tabs[i].ForeColor = i == view ? Color.Black : Color.Wheat;
         }
+        details.SuspendLayout();
+        details.AutoScrollPosition = Point.Empty;
+        while (details.Controls.Count > 0) details.Controls[0].Dispose();
+        int y = 5;
+        if (view == 0) {
+            string[] row = card.Rows[index];
+            AddLine(row[0] + " · " + row[1], 3, y, 243, Color.Wheat);
+            y = details.Controls[0].Bottom + 12;
+            string[] names = { "主要", "次要", "备选" };
+            bool any = false;
+            for (int i = 0; i < 3; i++) {
+                if (row[i + 2].Length == 0) continue;
+                any = true;
+                AddLine(names[i], 3, y, 52, i == 0 ? Color.LightGreen : Color.LightBlue);
+                foreach (string stat in row[i + 2].Split(new[] { " · " }, StringSplitOptions.None)) {
+                    AddLine(stat, 60, y, 185, ForeColor);
+                    y = details.Controls[details.Controls.Count - 1].Bottom + 3;
+                }
+                y += 9;
+            }
+            if (!any) AddLine("未选择词条", 3, y, 240, Color.Silver);
+        } else {
+            var lines = view == 1 ? card.Skills : cards[flow.SelectedIndex].Cube;
+            if (view == 2) {
+                AddLine("角色 · 卡奈魔盒", 3, y, 240, Color.Wheat);
+                y += 34;
+            }
+            if (lines.Count == 0) AddLine("请刷新配装工坊后重新打开浮层", 3, y, 240, Color.Silver);
+            foreach (string[] line in lines) {
+                AddLine(line[1], 3, y, 75, Color.Wheat);
+                AddLine(line[2], 81, y, 163, ForeColor);
+                y = details.Controls[details.Controls.Count - 1].Bottom;
+                if (line.Length > 3 && line[3].Length > 0) {
+                    AddLine(line[3], 81, y, 163, Color.LightBlue);
+                    y = details.Controls[details.Controls.Count - 1].Bottom;
+                }
+                y += 2;
+            }
+        }
+        details.ResumeLayout(true);
     }
 
     protected override void OnShown(EventArgs args)
@@ -199,6 +291,7 @@ internal sealed class GearOverlay : Form
         pin.Enabled = RegisterHotKey(Handle, 1, ctrlAlt | 0x4000, Keys.L);
         arrows = RegisterHotKey(Handle, 2, ctrlAlt, Keys.Left) && RegisterHotKey(Handle, 3, ctrlAlt, Keys.Right);
         if (!arrows) UnregisterHotKey(Handle, 2);
+        viewKey = RegisterHotKey(Handle, 7, ctrlAlt, Keys.V);
         actorKey = RegisterHotKey(Handle, 6, ctrlAlt, Keys.F);
         flowKeys = RegisterHotKey(Handle, 4, ctrlAlt, Keys.Up) && RegisterHotKey(Handle, 5, ctrlAlt, Keys.Down);
         if (!flowKeys) UnregisterHotKey(Handle, 4);
@@ -208,7 +301,7 @@ internal sealed class GearOverlay : Form
     private void UpdateHint()
     {
         hint.Text = (flowKeys ? "Ctrl+Alt+↑/↓ 流派" : "流派键已占用") +
-            (actorKey ? "   ·   Ctrl+Alt+F 随从\n" : "   ·   随从键已占用\n") + (arrows ? "Ctrl+Alt+←/→ 切换" : "切换键已占用") + "   ·   " +
+            (actorKey ? "   ·   F 随从" : "   ·   F 已占用") + (viewKey ? "   ·   V 切页\n" : "   ·   V 已占用\n") + (arrows ? "Ctrl+Alt+←/→ 切换" : "切换键已占用") + "   ·   " +
             (pin.Enabled ? "Ctrl+Alt+L " + (locked ? "解锁" : "穿透") : "穿透键已占用");
     }
 
@@ -230,6 +323,7 @@ internal sealed class GearOverlay : Form
         if (message.Msg == HotKey) {
             int id = message.WParam.ToInt32();
             if (id == 1) ToggleLock();
+            else if (id == 7 && viewKey) { view = (view + 1) % 3; RenderDetails(); }
             else if (id == 6 && actorKey)
                 actor.SelectedIndex = (actor.SelectedIndex + 1) % actor.Items.Count;
             else if (id >= 4 && flowKeys)
@@ -242,7 +336,9 @@ internal sealed class GearOverlay : Form
 
     protected override void OnFormClosed(FormClosedEventArgs args)
     {
-        for (int id = 1; id <= 6; id++) UnregisterHotKey(Handle, id);
+        for (int id = 1; id <= 7; id++) UnregisterHotKey(Handle, id);
+        tooltip.Dispose();
+        icons.Dispose();
         base.OnFormClosed(args);
     }
 }

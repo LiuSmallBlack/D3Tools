@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Text;
 using System.IO;
+using System.Collections.Generic;
 using System.IO.Compression;
 
 internal sealed class GearCard
@@ -12,6 +13,8 @@ internal sealed class GearCard
     internal int InitialActor;
     internal int Start;
     internal string[][] Rows;
+    internal readonly List<string[]> Skills = new List<string[]>();
+    internal readonly List<string[]> Cube = new List<string[]>();
 
     internal static GearCard[] Parse(string url)
     {
@@ -68,21 +71,29 @@ internal sealed class GearCard
     private static GearCard ParseCard(string text)
     {
         string[] lines = text.Split('\n');
-        if (lines.Length < 2 || lines.Length > 15) throw new FormatException();
+        if (lines.Length < 2 || lines.Length > 29) throw new FormatException();
         string[] header = lines[0].Split('\t');
         int start;
         if ((header.Length != 2 && header.Length != 4) || header[0].Length > 80 || !int.TryParse(header[1], out start)
             || start < 0 || start >= lines.Length - 1) throw new FormatException();
-        var rows = new string[lines.Length - 1][];
-        for (int i = 0; i < rows.Length; i++) {
+        var card = new GearCard { Title = header[0], Start = start };
+        var rows = new List<string[]>();
+        for (int i = 0; i < lines.Length - 1; i++) {
             string[] fields = lines[i + 1].Split('\t');
-            if (fields.Length != 5 || fields[0].Length > 20 || fields[1].Length > 100)
-                throw new FormatException();
             foreach (string field in fields)
                 if (field.Length > 256 || Array.Exists(field.ToCharArray(), char.IsControl)) throw new FormatException();
-            rows[i] = fields;
+            if (fields.Length == 3 || fields.Length == 4) {
+                if (fields[0] == "S" && card.Skills.Count < 10) card.Skills.Add(fields);
+                else if (fields[0] == "C" && card.Cube.Count < 4) card.Cube.Add(fields);
+                else throw new FormatException();
+                continue;
+            }
+            if ((fields.Length != 5 && fields.Length != 8) || fields[0].Length > 20 || fields[1].Length > 100)
+                throw new FormatException();
+            rows.Add(fields);
         }
-        var card = new GearCard { Title = header[0], Start = start, Rows = rows };
+        if (rows.Count > 14 || start >= rows.Count) throw new FormatException();
+        card.Rows = rows.ToArray();
         if (header.Length == 4) {
             card.Actor = header[2];
             if (!int.TryParse(header[3], out card.Flow)) throw new FormatException();
