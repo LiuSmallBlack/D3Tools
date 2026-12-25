@@ -44,7 +44,7 @@ const gearOverlay = (() => {
       rows.push([
         parts[i], items[entry.id]?.name || "空位",
         labels(entry.must.filter((key) => !stats[key][1])),
-        labels(entry.must.filter((key) => stats[key][1])), labels(entry.alt),
+        labels(entry.must.filter((key) => stats[key][1])), entry.alt.map((key) => alternateLabel(actor, i, key)).join(" · "),
         i, itemSprite(entry.id, i), gearColor(items[entry.id]),
       ]);
     }
@@ -127,7 +127,7 @@ const gearOverlay = (() => {
     show("游戏浮层",
       '<p>建议游戏使用无边框窗口。可在浮层中切换角色和三名随从。</p>' +
       '<a class="overlayLaunch">正在准备流派…</a>' +
-      '<p>安装 D3Tools 2.7.1 及以上版本后允许浏览器打开应用。<span id="overlayCount"></span></p>' +
+      '<p>安装 D3Tools 2.7.2 及以上版本后允许浏览器打开应用。<span id="overlayCount"></span></p>' +
       '<p>按住 Ctrl + Alt，↑ ↓ 切流派，← → 切部位，F 切随从，V 切词条、技能和萃取，L 切换鼠标穿透。</p>' +
       '<a href="https://github.com/LiuSmallBlack/D3Tools/releases/latest/download/D3Tools-Setup.exe">下载 Windows 安装包</a><hr>' +
       btn("overlayWeb", pip ? "浏览器置顶画中画" : "打开独立小窗", "ExternalLink") +
@@ -213,7 +213,7 @@ const gearOverlay = (() => {
         if (!popup) throw new Error();
         const style = popup.document.createElement("link");
         style.rel = "stylesheet";
-        style.href = new URL("overlay.css?v=271", location.href).href;
+        style.href = new URL("overlay.css?v=272", location.href).href;
         popup.document.head.append(style);
         popup.document.onkeydown = (event) => {
           if (event.target.tagName === "SELECT") return;

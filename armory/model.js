@@ -157,6 +157,28 @@ function priorities(b, j, id) {
     must.push("sockets");
   return { id, must, alt: [...new Set(alt)].filter((k) => !must.includes(k)) };
 }
+// Resolve grouped alternatives against the current rolls, including reversed swaps.
+function alternateTarget(actor, slot, key) {
+  const gear = actor.gear[slot];
+  const conflicts = gear.must.filter((old) => exclusive(old) === exclusive(key));
+  if (conflicts.length) {
+    const old = conflicts[0];
+    return { old, conflict: conflicts.length > 1 || stats[old][1] !== stats[key][1] };
+  }
+  const priority = templates[actor.template]?.priority[slot] || [];
+  const matches = gear.must.filter((old) => stats[old][1] === stats[key][1] &&
+    priority.some((row) => row.includes(key) && row.includes(old)));
+  return { old: matches.length === 1 ? matches[0] : null, conflict: false };
+}
+
+function alternateLabel(actor, slot, key) {
+  const { old, conflict } = alternateTarget(actor, slot, key);
+  const name = stats[key][0];
+  if (conflict) return name + "（与" + stats[old][0] + "互斥）";
+  if (old) return stats[old][0] + " → " + name;
+  return name + (stats[key][1] ? "（次要自选）" : "（主要自选）");
+}
+
 function fromProfile(row) {
   const b = fromTemplate(row.template, row);
   b.profile = row.profile;

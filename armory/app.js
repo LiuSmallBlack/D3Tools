@@ -331,9 +331,11 @@ function detail() {
   return `<aside class="detail panel"><div class="pair"><h3>${icon("Settings2")} 词条配置</h3><span class="muted">${slotNames()[selected]}</span></div><button class="changeItem" data-do="item">${itemIcon(g.id, selected)}<div><strong class="${gearColor(x)}">${e(x?.name || "选择装备")}</strong><small>${e(x ? sets[x.set]?.[0] || x.kind : "当前部位为空")}</small></div>${icon("ChevronDown", 15)}</button>${x ? `${x.effect ? `<p class="power">${e(x.effect)}</p>` : ""}${originalRolls(g.id)}${rollGroup(0)}${rollGroup(1)}${rollGroup(2)}<div class="foot">${btn("resetStats", b.upload && tab === 0 && b.upload.items[selected] === g.id ? "恢复实装" : "恢复推荐", "RotateCcw", "plain")}${btn("unequip", "卸下", "", "plain")}</div>` : "<p>选择装备后即可配置词条。</p>"}</aside>`;
 }
 function rollGroup(type) {
-  const list = currentActor().gear[selected][type === 2 ? "alt" : "must"];
+  const actor = currentActor();
+  const list = actor.gear[selected][type === 2 ? "alt" : "must"];
+  const label = (key) => type === 2 ? alternateLabel(actor, selected, key) : stats[key][0];
   const keys = list.filter((k) => type === 2 || stats[k][1] === type);
-  return `<section class="rollGroup"><div class="pair"><h4>${["主要词条", "次要词条", "备选词条"][type]}</h4>${btn("add:" + type, "添加", "Plus", "plain add")}</div>${keys.map((k, i) => `<div class="roll"><button class="rowlabel" data-do="replace:${type}:${k}" title="替换词条"><i></i>${e(stats[k][0])} ${icon("ChevronDown", 12)}</button><div class="tools">${i ? btn("up:" + type + ":" + k, "", "ArrowUp", "plain", "提高优先级") : ""}${btn("swap:" + type + ":" + k, "", type === 2 ? "Star" : "ArrowDown", "plain", type === 2 ? "设为优先" : "移到备选")}${btn("remove:" + type + ":" + k, "", "X", "plain", "移除词条")}</div></div>`).join("") || `<small>${type === 2 ? "可将能替换的词条移到这里" : "未选择"}</small>`}</section>`;
+  return `<section class="rollGroup"><div class="pair"><h4>${["主要词条", "次要词条", "备选词条"][type]}</h4>${btn("add:" + type, "添加", "Plus", "plain add")}</div>${keys.map((k, i) => `<div class="roll"><button class="rowlabel" data-do="replace:${type}:${k}" title="替换词条"><i></i>${e(label(k))} ${icon("ChevronDown", 12)}</button><div class="tools">${i ? btn("up:" + type + ":" + k, "", "ArrowUp", "plain", "提高优先级") : ""}${btn("swap:" + type + ":" + k, "", type === 2 ? "Star" : "ArrowDown", "plain", type === 2 ? "采用备选 · " + label(k) : "移到备选")}${btn("remove:" + type + ":" + k, "", "X", "plain", "移除词条")}</div></div>`).join("") || `<small>${type === 2 ? "可将能替换的词条移到这里" : "未选择"}</small>`}</section>`;
 }
 function updateStats(type, key, op, newKey) {
   const g = currentActor().gear[selected],
@@ -349,11 +351,23 @@ function updateStats(type, key, op, newKey) {
   }
   if (op === "remove") list.splice(idx, 1);
   if (op === "swap") {
-    const clash =
-      type === 2 ? other.find((k) => exclusive(k) === exclusive(key)) : null;
-    if (clash) {
-      list[idx] = clash;
-      other[other.indexOf(clash)] = key;
+    const target = type === 2 ? alternateTarget(currentActor(), selected, key) : {};
+    if (target.conflict) {
+      toast("词条互斥且无法直接互换，请先调整冲突词条");
+      return;
+    }
+    if (type === 2 && !target.old) {
+      const candidates = other.filter((old) => stats[old][1] === stats[key][1]);
+      if (candidates.length) {
+        const rows = candidates.map((old) => [old, stats[old][0] + " → " + stats[key][0]]);
+        rows.push(["", "保留现有词条，追加为优先"]);
+        picker("选择要替换的词条", rows, (old) => updateStats(stats[key][1], old, "set", key));
+        return;
+      }
+    }
+    if (target.old) {
+      list[idx] = target.old;
+      other[other.indexOf(target.old)] = key;
     } else {
       list.splice(idx, 1);
       other.push(key);
