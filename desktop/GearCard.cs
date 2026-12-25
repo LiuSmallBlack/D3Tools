@@ -6,6 +6,10 @@ using System.IO.Compression;
 internal sealed class GearCard
 {
     internal string Title;
+    internal string Actor = "hero";
+    internal int Flow;
+    internal GearCard[] People;
+    internal int InitialActor;
     internal int Start;
     internal string[][] Rows;
 
@@ -32,8 +36,33 @@ internal sealed class GearCard
         }
         string text = new UTF8Encoding(false, true).GetString(data);
         string[] cards = text.Split(new[] { "\n\n" }, StringSplitOptions.None);
-        if (cards.Length > 200) throw new FormatException();
-        return Array.ConvertAll(cards, ParseCard);
+        if (cards.Length > 404) throw new FormatException();
+        // Older links carry only one actor per build.
+        if (cards[0].Contains("\t")) {
+            var legacy = Array.ConvertAll(cards, ParseCard);
+            foreach (GearCard card in legacy) card.People = new[] { card };
+            return legacy;
+        }
+        if (cards.Length < 5) throw new FormatException();
+        GearCard[] presets = { ParseCard(cards[1]), ParseCard(cards[2]), ParseCard(cards[3]) };
+        var result = new System.Collections.Generic.List<GearCard>();
+        for (int i = 4; i < cards.Length; i++) {
+            GearCard card = ParseCard(cards[i]);
+            if (card.Actor == "hero") {
+                if (card.Flow != result.Count) throw new FormatException();
+                card.People = new[] { card, presets[0], presets[1], presets[2] };
+                card.InitialActor = Array.FindIndex(card.People, x => x.Actor == cards[0]);
+                if (card.InitialActor < 0) throw new FormatException();
+                result.Add(card);
+            } else {
+                if (card.Flow < 0 || card.Flow >= result.Count) throw new FormatException();
+                int actor = Array.FindIndex(presets, x => x.Actor == card.Actor);
+                if (actor < 0) throw new FormatException();
+                result[card.Flow].People[actor + 1] = card;
+            }
+        }
+        if (result.Count == 0) throw new FormatException();
+        return result.ToArray();
     }
 
     private static GearCard ParseCard(string text)
@@ -42,7 +71,7 @@ internal sealed class GearCard
         if (lines.Length < 2 || lines.Length > 15) throw new FormatException();
         string[] header = lines[0].Split('\t');
         int start;
-        if (header.Length != 2 || header[0].Length > 80 || !int.TryParse(header[1], out start)
+        if ((header.Length != 2 && header.Length != 4) || header[0].Length > 80 || !int.TryParse(header[1], out start)
             || start < 0 || start >= lines.Length - 1) throw new FormatException();
         var rows = new string[lines.Length - 1][];
         for (int i = 0; i < rows.Length; i++) {
@@ -53,6 +82,11 @@ internal sealed class GearCard
                 if (field.Length > 256 || Array.Exists(field.ToCharArray(), char.IsControl)) throw new FormatException();
             rows[i] = fields;
         }
-        return new GearCard { Title = header[0], Start = start, Rows = rows };
+        var card = new GearCard { Title = header[0], Start = start, Rows = rows };
+        if (header.Length == 4) {
+            card.Actor = header[2];
+            if (!int.TryParse(header[3], out card.Flow)) throw new FormatException();
+        }
+        return card;
     }
 }

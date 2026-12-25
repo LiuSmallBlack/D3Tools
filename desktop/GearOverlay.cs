@@ -47,11 +47,13 @@ internal sealed class GearOverlay : Form
     private readonly Label[] groups = { new Label(), new Label(), new Label() };
     private readonly TrackBar opacity = new TrackBar();
     private readonly Button pin = new Button();
+    private readonly ComboBox actor = new ComboBox();
+    private readonly Label[] categories = { new Label(), new Label(), new Label() };
     private readonly ComboBox flow = new ComboBox();
     private GearCard[] cards;
     private GearCard card;
     private int index;
-    private bool locked, arrows, flowKeys;
+    private bool locked, arrows, flowKeys, actorKey;
     private Point dragStart;
 
     internal GearOverlay(GearCard[] initial)
@@ -80,20 +82,34 @@ internal sealed class GearOverlay : Form
         flow.AccessibleName = "切换流派";
         flow.SelectedIndexChanged += delegate {
             if (flow.SelectedIndex < 0) return;
+            GearCard build = cards[flow.SelectedIndex];
+            int previous = card == null ? build.InitialActor : actor.SelectedIndex;
+            actor.Items.Clear();
+            foreach (GearCard person in build.People)
+                actor.Items.Add(person == build ? "角色" : person.Title);
+            actor.SelectedIndex = previous;
+        };
+        Controls.Add(flow);
+        actor.SetBounds(12, 81, 334, 30);
+        actor.DropDownStyle = ComboBoxStyle.DropDownList;
+        actor.AccessibleName = "角色与随从";
+        actor.SelectedIndexChanged += delegate {
+            if (actor.SelectedIndex < 0) return;
             string part = card == null ? null : card.Rows[index][0];
-            card = cards[flow.SelectedIndex];
+            card = cards[flow.SelectedIndex].People[actor.SelectedIndex];
             index = Array.FindIndex(card.Rows, row => row[0] == part);
             if (index < 0) index = card.Start;
             MoveSlot(0);
         };
-        Controls.Add(flow);
-        AddButton(new Button(), "‹", 12, 82, 45, delegate { MoveSlot(-1); });
-        AddLabel(slot, 59, 82, 240, 31, Color.Wheat);
+        Controls.Add(actor);
+        AddButton(new Button(), "‹", 12, 119, 45, delegate { MoveSlot(-1); });
+        AddLabel(slot, 59, 119, 240, 31, Color.Wheat);
         slot.TextAlign = ContentAlignment.MiddleCenter;
-        AddButton(new Button(), "›", 301, 82, 45, delegate { MoveSlot(1); });
-        AddLabel(item, 14, 120, 330, 38, Color.FromArgb(247, 188, 101));
+        AddButton(new Button(), "›", 301, 119, 45, delegate { MoveSlot(1); });
+        AddLabel(item, 14, 157, 330, 38, Color.FromArgb(247, 188, 101));
         item.Font = new Font(Font.FontFamily, 13, FontStyle.Bold);
-        foreach (Label group in groups) AddLabel(group, 14, 0, 330, 40, Color.WhiteSmoke);
+        foreach (Label label in categories) AddLabel(label, 14, 0, 52, 26, Color.Wheat);
+        foreach (Label group in groups) AddLabel(group, 70, 0, 274, 40, Color.WhiteSmoke);
         groups[1].ForeColor = Color.LightBlue;
         groups[2].ForeColor = Color.Silver;
         AddLabel(hint, 14, 0, 335, 46, Color.Wheat);
@@ -156,9 +172,11 @@ internal sealed class GearOverlay : Form
         for (int i = 0; i < groups.Length; i++) {
             Label label = groups[i];
             string text = row[i + 2];
-            label.Visible = text.Length > 0 || i == 0;
+            categories[i].Visible = label.Visible = text.Length > 0 || i == 0;
             if (text.Length == 0 && i > 0) continue;
-            label.Text = names[i] + "   " + (text.Length > 0 ? text : "未选择");
+            categories[i].Text = names[i];
+            categories[i].Top = y + 2;
+            label.Text = text.Length > 0 ? text.Replace(" · ", Environment.NewLine) : "未选择";
             label.Top = y;
             label.Height = TextRenderer.MeasureText(label.Text, Font, new Size(label.Width, 0),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 12;
@@ -181,6 +199,7 @@ internal sealed class GearOverlay : Form
         pin.Enabled = RegisterHotKey(Handle, 1, ctrlAlt | 0x4000, Keys.L);
         arrows = RegisterHotKey(Handle, 2, ctrlAlt, Keys.Left) && RegisterHotKey(Handle, 3, ctrlAlt, Keys.Right);
         if (!arrows) UnregisterHotKey(Handle, 2);
+        actorKey = RegisterHotKey(Handle, 6, ctrlAlt, Keys.F);
         flowKeys = RegisterHotKey(Handle, 4, ctrlAlt, Keys.Up) && RegisterHotKey(Handle, 5, ctrlAlt, Keys.Down);
         if (!flowKeys) UnregisterHotKey(Handle, 4);
         UpdateHint();
@@ -188,7 +207,8 @@ internal sealed class GearOverlay : Form
 
     private void UpdateHint()
     {
-        hint.Text = (flowKeys ? "Ctrl+Alt+↑/↓ 流派\n" : "流派键已占用\n") + (arrows ? "Ctrl+Alt+←/→ 切换" : "切换键已占用") + "   ·   " +
+        hint.Text = (flowKeys ? "Ctrl+Alt+↑/↓ 流派" : "流派键已占用") +
+            (actorKey ? "   ·   Ctrl+Alt+F 随从\n" : "   ·   随从键已占用\n") + (arrows ? "Ctrl+Alt+←/→ 切换" : "切换键已占用") + "   ·   " +
             (pin.Enabled ? "Ctrl+Alt+L " + (locked ? "解锁" : "穿透") : "穿透键已占用");
     }
 
@@ -210,6 +230,8 @@ internal sealed class GearOverlay : Form
         if (message.Msg == HotKey) {
             int id = message.WParam.ToInt32();
             if (id == 1) ToggleLock();
+            else if (id == 6 && actorKey)
+                actor.SelectedIndex = (actor.SelectedIndex + 1) % actor.Items.Count;
             else if (id >= 4 && flowKeys)
                 flow.SelectedIndex = (flow.SelectedIndex + (id == 4 ? -1 : 1) + cards.Length) % cards.Length;
             else if (arrows) MoveSlot(id == 2 ? -1 : 1);
@@ -220,7 +242,7 @@ internal sealed class GearOverlay : Form
 
     protected override void OnFormClosed(FormClosedEventArgs args)
     {
-        for (int id = 1; id <= 5; id++) UnregisterHotKey(Handle, id);
+        for (int id = 1; id <= 6; id++) UnregisterHotKey(Handle, id);
         base.OnFormClosed(args);
     }
 }
