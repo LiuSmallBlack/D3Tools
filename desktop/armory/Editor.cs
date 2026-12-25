@@ -29,8 +29,10 @@ internal sealed partial class Workshop {
             Equipment item;
             db.items.TryGetValue(id,out item);
             button.Sprite=item==null?-1:i==10?10:item.icon;
-            button.ForeColor=item==null?Muted:item.set?SetGreen:item.eth?Ice:Orange;
-            hints.SetToolTip(button,db.slots[i]+" · "+button.Text);
+            button.Quality=item==null?"":item.Quality;
+            button.ForeColor=item==null?Muted:Ivory;
+            button.AccessibleName=(button.Selected?"已选 · ":"")+button.Quality+" "+button.Text;
+            hints.SetToolTip(button,db.slots[i]+" · "+button.AccessibleName);
             button.Invalidate();
         }
         switch(page) {
@@ -83,7 +85,7 @@ internal sealed partial class Workshop {
     }
     static Words Options(IEnumerable<string> list) { return list.Distinct().ToDictionary(k=>k,k=>k); }
     Words ItemOptions(Func<string,Equipment,bool> include) {
-        return db.items.Where(x=>include(x.Key,x.Value)).OrderBy(x=>x.Value.name).ToDictionary(x=>x.Key,x=>x.Value.name);
+        return db.items.Where(x=>include(x.Key,x.Value)).OrderBy(x=>x.Value.name).ToDictionary(x=>x.Key,x=>x.Value.Quality+" · "+x.Value.name);
     }
     void Equip(int slot,string key) {
         var next=new Roll { id=key };
@@ -100,12 +102,12 @@ internal sealed partial class Workshop {
         if(plan.special.ContainsKey("slot") && plan.gear.Select((r,i)=>r.id=="" && i.ToString()==plan.special["slot"]).Any(x=>x)) plan.special.Clear();
     }
     void Section(string label,int x,int count) {
-        Put(editor,new Label { Text=label+"   "+count, ForeColor=Gold, Font=heading },x,128,225,26);
+        Put(editor,new Label { Text=label+"   "+count, ForeColor=Emphasis, Font=heading },x,128,225,26);
     }
     void StatLine(int x,int y,int width,string text,string group,Action remove) {
         int offset=group==""?0:52;
         if(offset>0) Put(editor,new Label { Text=group, Font=small, BackColor=Tile,
-            ForeColor=group=="主要"?Ice:Muted, TextAlign=ContentAlignment.MiddleCenter },x,y,offset,34);
+            ForeColor=Ivory, TextAlign=ContentAlignment.MiddleCenter },x,y,offset,34);
         var label=Put(editor,new Label { Text=text, BackColor=Tile, AutoEllipsis=true, UseMnemonic=false,
             TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(6,0,0,0) },x+offset,y,width-offset-34,34);
         hints.SetToolTip(label,text);
@@ -126,7 +128,7 @@ internal sealed partial class Workshop {
         picker.Font=heading;
         picker.ForeColor=slots[selected].ForeColor;
         var effect=Put(editor,new Label { Text=string.IsNullOrEmpty(item.effect)?db.names[Actor]+"  ·  "+db.Season(plan):item.effect,
-            BackColor=Tile, ForeColor=Gold, Padding=new Padding(10,0,10,0), TextAlign=ContentAlignment.MiddleLeft,
+            BackColor=Tile, ForeColor=Emphasis, Padding=new Padding(10,0,10,0), TextAlign=ContentAlignment.MiddleLeft,
             AutoEllipsis=true, UseMnemonic=false },16,58,editor.ClientSize.Width-38,58);
         effect.Anchor|=AnchorStyles.Right;
         hints.SetToolTip(effect,effect.Text);
@@ -237,7 +239,7 @@ internal sealed partial class Workshop {
         for(int i=0;i<Gear.Length;i++) {
             if(companion && i==12 && Actor!="templar") continue;
             var r=Gear[i];
-            var row=new ListViewItem(new[]{db.Item(r.id),string.Join(" · ",r.must.Select(k=>db.stats[k].name)),string.Join(" · ",r.alt.Select(k=>db.Alternate(plan,r,i,k,companion)))});
+            var row=new ListViewItem(new[]{r.id==""?db.slots[i]+" · 空位":db.items[r.id].Quality+" · "+db.Item(r.id),string.Join(" · ",r.must.Select(k=>db.stats[k].name)),string.Join(" · ",r.alt.Select(k=>db.Alternate(plan,r,i,k,companion)))});
             row.ToolTipText=string.Join("\n",row.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(cell=>cell.Text));
             row.ForeColor=slots[i].ForeColor;
             row.BackColor=i%2==0?Tile:Slate;

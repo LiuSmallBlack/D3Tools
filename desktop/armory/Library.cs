@@ -48,6 +48,7 @@ public class Equipment {
     public string name, effect, type, slot;
     public int icon, category;
     public bool eth, set, power;
+    internal string Quality { get { return eth ? "无形" : set ? "套装" : "传奇"; } }
     public string[] heroes;
     public Dictionary<string,int[]> wearable;
     public Dictionary<string,string[]> options;
