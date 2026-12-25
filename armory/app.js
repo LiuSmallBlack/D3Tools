@@ -133,7 +133,7 @@ function markDirty() {
 const installerLink =
   location.protocol === "file:"
     ? ""
-    : `<a class="installer" href="http://113.249.111.107:10007/downloads/D3Armory-Setup-1.4.0-x64.exe" download title="Windows x64 · 1.4.0">${icon("Download")}<span>Windows 版</span><span>下载</span></a>`;
+    : `<a class="installer" href="https://github.com/LiuSmallBlack/D3Tools/releases/latest/download/D3Tools-Setup.exe" download title="D3Tools · 游戏监控与配装工坊">${icon("Download")}<span>Windows 版</span><span>下载</span></a>`;
 function profileInfo() {
   if (b.upload) {
     const { player, captured, theme } = b.upload;

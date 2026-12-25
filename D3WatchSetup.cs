@@ -9,7 +9,9 @@ using Microsoft.Win32;
 
 internal static class D3WatchSetup
 {
-    private const string ProductName = "暗黑3自动恢复监控";
+    private const string ProductName = "D3Tools";
+    private const string LegacyName = "暗黑3自动恢复监控";
+    private const string MainResource = "D3Watch.D3Watch.exe";
     private static readonly string InstallDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3Watch");
     private static readonly string DesktopDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     private static readonly string StartMenuDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", ProductName);
@@ -25,59 +27,46 @@ internal static class D3WatchSetup
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if (args.Length == 1 && args[0] == "/upgrade") {
-            Install(Registry.GetValue(@"HKEY_CURRENT_USER\" + RunKeyPath, "D3Watch", null) != null, false);
+            Install(Registry.GetValue(@"HKEY_CURRENT_USER\" + RunKeyPath, "D3Watch", null) != null);
             return 0;
         }
-        if (args.Length == 1 && args[0] == "/check") return ResourcesPresent() ? 0 : 1;
+        if (args.Length == 1 && args[0] == "/check") return ReadProgram() == null ? 1 : 0;
         if (args.Length == 1 && args[0] == "/uninstall") return Uninstall();
         using (InstallForm form = new InstallForm()) return form.ShowDialog() == DialogResult.OK ? 0 : 1;
     }
 
-    private static System.Collections.Generic.IEnumerable<string> Payload()
+    private static byte[] ReadProgram()
     {
-        yield return "D3Watch.exe";
-        foreach (string resource in Assembly.GetExecutingAssembly().GetManifestResourceNames())
-            if (resource.StartsWith("D3Watch.armory/", StringComparison.Ordinal))
-                yield return resource.Substring("D3Watch.".Length);
-    }
-
-    private static bool ResourcesPresent()
-    {
-        bool hasPage = false;
-        foreach (string name in Payload()) {
-            if (name == "armory/index.html") hasPage = true;
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("D3Watch." + name))
-                if (stream == null || stream.Length == 0) return false;
+        using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(MainResource)) {
+            if (stream == null) return null;
+            using (var reader = new BinaryReader(stream)) {
+                byte[] program = reader.ReadBytes(checked((int)stream.Length));
+                return Armory.IsComplete(Assembly.Load(program)) ? program : null;
+            }
         }
-        return hasPage;
     }
 
-    private static void Install(bool startAtLogon, bool runNow)
+    private static void Install(bool startAtLogon)
     {
-        if (!ResourcesPresent()) throw new InvalidDataException("安装包资源不完整，请重新获取安装包。");
+        byte[] program = ReadProgram();
+        if (program == null) throw new InvalidDataException("安装包资源不完整，请重新获取安装包。");
         EnsureClosed();
-        foreach (string name in Payload()) {
-            string path = Path.Combine(InstallDirectory, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("D3Watch." + name))
-            using (FileStream destination = File.Create(path)) source.CopyTo(destination);
-        }
-
+        Directory.CreateDirectory(InstallDirectory);
+        string command = Path.Combine(InstallDirectory, "D3Watch.exe");
+        Armory.WriteFile(command, program);
         string setup = Path.Combine(InstallDirectory, "D3WatchSetup.exe");
         if (!String.Equals(Assembly.GetExecutingAssembly().Location, setup, StringComparison.OrdinalIgnoreCase))
-            File.Copy(Assembly.GetExecutingAssembly().Location, setup, true);
-        string command = Path.Combine(InstallDirectory, "D3Watch.exe");
-        CreateShortcut(Path.Combine(DesktopDirectory, ProductName + ".lnk"), command, InstallDirectory, "启动暗黑3自动恢复监控");
+            Armory.WriteFile(setup, File.ReadAllBytes(Assembly.GetExecutingAssembly().Location));
+        CreateShortcut(Path.Combine(DesktopDirectory, ProductName + ".lnk"), command, InstallDirectory, "启动游戏监控与配装工坊");
         Directory.CreateDirectory(StartMenuDirectory);
-        CreateShortcut(Path.Combine(StartMenuDirectory, ProductName + ".lnk"), command, InstallDirectory, "启动暗黑3自动恢复监控");
-        string armory = Path.Combine(InstallDirectory, "armory");
-        CreateShortcut(Path.Combine(StartMenuDirectory, "暗黑3配装工坊.lnk"), Path.Combine(armory, "index.html"), armory, "打开本地配装工坊");
-        CreateShortcut(Path.Combine(StartMenuDirectory, "卸载 " + ProductName + ".lnk"), setup, InstallDirectory, "卸载暗黑3自动恢复监控", "/uninstall");
+        CreateShortcut(Path.Combine(StartMenuDirectory, ProductName + ".lnk"), command, InstallDirectory, "启动游戏监控与配装工坊");
+        CreateShortcut(Path.Combine(StartMenuDirectory, "暗黑3配装工坊.lnk"), command, InstallDirectory, "打开本地配装工坊", "/armory");
+        CreateShortcut(Path.Combine(StartMenuDirectory, "卸载 " + ProductName + ".lnk"), setup, InstallDirectory, "卸载 D3Tools", "/uninstall");
 
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath))
         {
             key.SetValue("DisplayName", ProductName);
-            key.SetValue("DisplayVersion", "2.5.0");
+            key.SetValue("DisplayVersion", Armory.Version);
             key.SetValue("Publisher", "D3Watch");
             key.SetValue("InstallLocation", InstallDirectory);
             key.SetValue("UninstallString", "\"" + setup + "\" /uninstall");
@@ -90,8 +79,11 @@ internal static class D3WatchSetup
                 run.SetValue("D3Watch", "\"" + Path.Combine(InstallDirectory, "D3Watch.exe") + "\"");
             else run.DeleteValue("D3Watch", false);
         }
-        if (runNow)
-            Process.Start(command);
+        DeleteFile(Path.Combine(DesktopDirectory, LegacyName + ".lnk"));
+        string oldMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", LegacyName);
+        foreach (string name in new[] { LegacyName, "卸载 " + LegacyName, "暗黑3配装工坊" })
+            DeleteFile(Path.Combine(oldMenu, name + ".lnk"));
+        try { Directory.Delete(oldMenu); } catch (IOException) { }
     }
 
     private static void CreateShortcut(string path, string target, string workingDirectory, string description, string arguments = "")
@@ -121,18 +113,20 @@ internal static class D3WatchSetup
 
     private static int Uninstall()
     {
-        if (MessageBox.Show("确定卸载暗黑3自动恢复监控吗？", ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
+        if (MessageBox.Show("确定卸载 D3Tools吗？", ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
         try { EnsureClosed(); } catch (Exception error) { MessageBox.Show(error.Message); return 1; }
         using (RegistryKey run = Registry.CurrentUser.CreateSubKey(RunKeyPath)) run.DeleteValue("D3Watch", false);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, false);
         DeleteFile(Path.Combine(DesktopDirectory, ProductName + ".lnk"));
-        try { Directory.Delete(StartMenuDirectory, true); } catch { }
-        foreach (string file in Payload()) DeleteFile(Path.Combine(InstallDirectory, file));
+        foreach (string name in new[] { ProductName, "卸载 " + ProductName, "暗黑3配装工坊" })
+            DeleteFile(Path.Combine(StartMenuDirectory, name + ".lnk"));
+        try { Directory.Delete(StartMenuDirectory); } catch (IOException) { }
+        DeleteFile(Path.Combine(InstallDirectory, "D3Watch.exe"));
+        foreach (string file in Armory.Files) DeleteFile(Path.Combine(Armory.DirectoryPath, file));
         foreach (string folder in new[] { "armory/assets", "armory" })
             try { Directory.Delete(Path.Combine(InstallDirectory, folder)); } catch (IOException) { }
         foreach (string file in new[] { "Watch-D3Reconnect.ps1", "Start-D3Watch.cmd", "Prompt.cs", "ReconnectPrompt.png", "D3Watch.log", "D3Speed-events.txt" })
             DeleteFile(Path.Combine(InstallDirectory, file));
-        Registry.CurrentUser.DeleteSubKeyTree(@"SoftwareD3Watch", false);
         string setup = Path.Combine(InstallDirectory, "D3WatchSetup.exe");
         DeleteFile(setup);
         if (File.Exists(setup)) MoveFileEx(setup, null, 4);
@@ -148,7 +142,7 @@ internal static class D3WatchSetup
         private readonly CheckBox diagnostics;
         public InstallForm()
         {
-            Text = "D3Watch 2.5.0 安装程序";
+            Text = "D3Tools " + Armory.Version + " 安装程序";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = MinimizeBox = false;
@@ -159,12 +153,12 @@ internal static class D3WatchSetup
             ForeColor=Theme.Ink;
             var header=new Panel {Width=510,Height=84,BackColor=Theme.Side};
             header.Paint+=delegate(object sender, PaintEventArgs e){Theme.Pulse(e.Graphics,24,22,40);};
-            header.Controls.Add(new Label {Text="D3Watch   /   游戏监控与配装工坊",ForeColor=Color.White,Left=78,Top=24,Height=40,Width=400,Font=new Font("Microsoft YaHei UI",16,FontStyle.Bold)});
+            header.Controls.Add(new Label {Text="D3Tools   /   游戏监控与配装工坊",ForeColor=Color.White,Left=78,Top=24,Height=40,Width=400,Font=new Font("Microsoft YaHei UI",16,FontStyle.Bold)});
             Controls.Add(header);
-            Controls.Add(new Label { Left = 26, Top = 105, Width = 462, Height = 53, Text = "自动记录游戏退出、断线和系统异常。魔兽世界电脑请勾选「仅诊断」。" });
+            Controls.Add(new Label { Left = 26, Top = 105, Width = 462, Height = 53, Text = "一次安装游戏监控和配装工坊。启动后，点击侧栏「配装工坊」即可在浏览器中打开本地配装页面。" });
             Controls.Add(new Label { Left = 26, Top = 158, Width = 461, Height = 28, Text = "安装位置  " + InstallDirectory, AutoEllipsis = true });
             startAtLogon = new CheckBox { Left = 26, Top = 197, Width = 420, Height = 24, Text = "登录 Windows 后自动启动监控", Checked = Registry.GetValue(@"HKEY_CURRENT_USER\" + RunKeyPath, "D3Watch", null) != null };
-            runNow = new CheckBox { Left = 26, Top = 232, Width = 420, Height = 24, Text = "安装完成后立即启动监控", Checked = true };
+            runNow = new CheckBox { Left = 26, Top = 232, Width = 420, Height = 24, Text = "安装完成后立即启动 D3Tools", Checked = true };
             diagnostics = new CheckBox {Left=26, Top=267, Width=440, Height=26, Text="仅诊断（魔兽世界电脑，关闭自动重连和暗黑 III 重启）",
                 Checked=(int)Registry.GetValue(@"HKEY_CURRENT_USER\Software\D3Watch","OnlyDiagnostics",File.Exists(Path.Combine(InstallDirectory,"D3Watch.exe"))?0:1)==1 };
             Controls.Add(diagnostics);
@@ -178,7 +172,7 @@ internal static class D3WatchSetup
         {
             try
             {
-                Install(startAtLogon.Checked, false);
+                Install(startAtLogon.Checked);
                 Registry.SetValue(@"HKEY_CURRENT_USER\Software\D3Watch","OnlyDiagnostics",diagnostics.Checked?1:0);
                 if(runNow.Checked) Process.Start(Path.Combine(InstallDirectory,"D3Watch.exe"));
                 MessageBox.Show("安装完成。桌面和开始菜单中已创建启动快捷方式。", ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);

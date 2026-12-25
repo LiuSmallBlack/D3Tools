@@ -61,7 +61,7 @@ partial class Watch {
         side.Paint+=delegate(object sender,PaintEventArgs e) {
             Theme.Pulse(e.Graphics,brand.Visible?Px(22):Px(15),Px(25),Px(35));
         };
-        brand=Put(side,"D3Watch",64,20,133,44,16,Color.White,true);
+        brand=Put(side,"D3Tools",64,20,133,44,16,Color.White,true);
         brand.Font=new Font("Segoe UI",17,FontStyle.Bold);
         overview=Nav(side,"监控概览","",94,delegate {Page(false);});
         overview.Selected=true;
