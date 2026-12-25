@@ -80,7 +80,7 @@ const gearOverlay = (() => {
     const { rows, start } = snapshot(actor, kind !== "hero");
     const skills = skillRows(actor, kind !== "hero").map((row) => ["S", ...row]);
     const cube = kind === "hero" ? powers(actor).map((row) => ["C", ...row]) : [];
-    return [[title.slice(0, 80), start, kind, flow], ...rows, ...skills, ...cube]
+    return [[title.slice(0, 80), start, kind, flow, portraitIndex[portraitHero(actor.hero)]], ...rows, ...skills, ...cube]
       .map((row) => row.map((field) => String(field).replace(/[\t\r\n]/g, " ")).join("\t"))
       .join("\n");
   }
@@ -127,7 +127,7 @@ const gearOverlay = (() => {
     show("游戏浮层",
       '<p>建议游戏使用无边框窗口。可在浮层中切换角色和三名随从。</p>' +
       '<a class="overlayLaunch">正在准备流派…</a>' +
-      '<p>安装 D3Tools 2.7.0 及以上版本后允许浏览器打开应用。<span id="overlayCount"></span></p>' +
+      '<p>安装 D3Tools 2.7.1 及以上版本后允许浏览器打开应用。<span id="overlayCount"></span></p>' +
       '<p>按住 Ctrl + Alt，↑ ↓ 切流派，← → 切部位，F 切随从，V 切词条、技能和萃取，L 切换鼠标穿透。</p>' +
       '<a href="https://github.com/LiuSmallBlack/D3Tools/releases/latest/download/D3Tools-Setup.exe">下载 Windows 安装包</a><hr>' +
       btn("overlayWeb", pip ? "浏览器置顶画中画" : "打开独立小窗", "ExternalLink") +
@@ -167,12 +167,12 @@ const gearOverlay = (() => {
         const label = e(name + " · " + gear);
         return '<button data-slot="' + pos + '" title="' + label + '" aria-label="' + label +
           '" aria-pressed="' + (!view && index === pos) + '" class="' + rows[pos][7] + '">' +
-          itemIcon(actor.gear[part].id, part) + '<span>' + e(name) + '</span></button>';
+          itemIcon(actor.gear[part].id, part) + '<span>' + e(gear === '空位' ? name + ' · 空' : gear) + '</span></button>';
       });
       return '<aside>' + buttons.join("") + '</aside>';
     });
-    let middle = '<small>' + e(slot) + '</small><h2>' + e(item) + '</h2>' +
-      groups.map((text, i) => text ? '<section><b>' + ["主要", "次要", "备选"][i] + '</b><div>' +
+    let middle = '<h2>' + e(item) + '</h2>' +
+      groups.map((text, i) => text ? '<section style="flex-grow:' + text.split(' · ').length + '"><b>' + ["主要", "次要", "备选"][i] + '</b><div>' +
         text.split(" · ").map((stat) => '<div>' + e(stat) + '</div>').join('') + '</div></section>' : '').join('') +
       (groups.some(Boolean) ? '' : '<small>未选择词条</small>');
     if (view) {
@@ -181,12 +181,12 @@ const gearOverlay = (() => {
         '<section><b>' + e(key) + '</b><div>' + e(value) +
         (detail ? '<small>' + e(detail) + '</small>' : '') + '</div></section>').join('');
     }
-    doc.title = view ? tabs[view] : slot + " · " + item;
+    doc.title = view ? tabs[view] : item;
     doc.body.innerHTML = '<header><select id="flow" aria-label="切换流派">' +
       options(list.map((x) => [x.key, titleOf(x)]), choice) + '</select><select id="actor" aria-label="角色与随从">' +
-      options(people, actorKey) + '</select></header><main>' + rails[0] + '<article><nav>' +
+      options(people, actorKey) + '</select></header><main>' + art(portraitHero(actor.hero), 'portrait') + rails[0] + '<article><nav>' +
       tabs.map((label, i) => '<button aria-pressed="' + (i === view) + '">' + label + '</button>').join('') +
-      '</nav><div class="details" aria-live="polite">' + middle + '</div></article>' + rails[1] + '</main>';
+      '</nav><div class="details page' + view + '" aria-live="polite">' + middle + '</div></article>' + rails[1] + '</main>';
     doc.querySelectorAll("nav button").forEach((button, i) => {
       button.onclick = () => { view = i; refresh(); };
     });
@@ -208,12 +208,12 @@ const gearOverlay = (() => {
     try {
       if (!popup || popup.closed) {
         popup = window.documentPictureInPicture
-          ? await window.documentPictureInPicture.requestWindow({ width: 424, height: 566 })
-          : window.open("", "_blank", "popup,width=424,height=566");
+          ? await window.documentPictureInPicture.requestWindow({ width: 472, height: 590 })
+          : window.open("", "_blank", "popup,width=472,height=590");
         if (!popup) throw new Error();
         const style = popup.document.createElement("link");
         style.rel = "stylesheet";
-        style.href = new URL("overlay.css?v=270", location.href).href;
+        style.href = new URL("overlay.css?v=271", location.href).href;
         popup.document.head.append(style);
         popup.document.onkeydown = (event) => {
           if (event.target.tagName === "SELECT") return;

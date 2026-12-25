@@ -41,6 +41,9 @@ internal sealed class GearOverlay : Form
 
     private const int ExtendedStyle = -20, Transparent = 0x20, HotKey = 0x0312;
     private readonly Label title = new Label();
+    private readonly Bitmap heroes = LoadArt("Heroes.png");
+    private readonly Bitmap hunter = LoadArt("Hunter.png");
+    private int portrait = -2;
     private readonly Panel details = new Panel { AutoScroll = true };
     private readonly Button[] tabs = { new Button(), new Button(), new Button() };
     private readonly Button[] gear = new Button[14];
@@ -69,17 +72,17 @@ internal sealed class GearOverlay : Form
         TopMost = true;
         Opacity = 0.88;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(438, 638);
+        ClientSize = new Size(492, 666);
         AutoScaleMode = AutoScaleMode.None;
-        AddLabel(title, 13, 4, 370, 34, Color.Silver);
+        AddLabel(title, 13, 4, 430, 34, Color.Silver);
         title.Cursor = Cursors.SizeAll;
         title.MouseDown += delegate { dragStart = PointToClient(Cursor.Position); };
         title.MouseMove += delegate(object sender, MouseEventArgs e) {
             if (e.Button == MouseButtons.Left)
                 Location = new Point(Cursor.Position.X - dragStart.X, Cursor.Position.Y - dragStart.Y);
         };
-        AddButton(new Button(), "×", 390, 5, 38, delegate { Close(); });
-        flow.SetBounds(10, 44, 264, 30);
+        AddButton(new Button(), "×", 444, 5, 38, delegate { Close(); });
+        flow.SetBounds(10, 44, 300, 30);
         flow.DropDownStyle = ComboBoxStyle.DropDownList;
         flow.DropDownWidth = 490;
         flow.AccessibleName = "切换流派";
@@ -93,7 +96,7 @@ internal sealed class GearOverlay : Form
             actor.SelectedIndex = previous;
         };
         Controls.Add(flow);
-        actor.SetBounds(280, 44, 148, 30);
+        actor.SetBounds(316, 44, 166, 30);
         actor.DropDownStyle = ComboBoxStyle.DropDownList;
         actor.AccessibleName = "角色与随从";
         actor.SelectedIndexChanged += delegate {
@@ -109,16 +112,16 @@ internal sealed class GearOverlay : Form
         string[] names = { "词条", "技能", "萃取" };
         for (int i = 0; i < tabs.Length; i++) {
             int page = i;
-            AddButton(tabs[i], names[i], 84 + i * 91, 83, 88, delegate { view = page; RenderDetails(); });
+            AddButton(tabs[i], names[i], 111 + i * 91, 83, 88, delegate { view = page; RenderDetails(); });
         }
-        details.SetBounds(84, 122, 270, 411);
+        details.SetBounds(111, 122, 270, 438);
         Controls.Add(details);
-        AddLabel(hint, 12, 581, 414, 48, Color.Wheat);
+        AddLabel(hint, 12, 610, 460, 48, Color.Wheat);
         hint.Font = new Font(Font.FontFamily, 9);
-        AddButton(pin, "鼠标穿透", 12, 546, 108, delegate { ToggleLock(); });
+        AddButton(pin, "鼠标穿透", 12, 573, 108, delegate { ToggleLock(); });
         opacity.Left = 132;
-        opacity.Top = 550;
-        opacity.Width = 298;
+        opacity.Top = 577;
+        opacity.Width = 344;
         opacity.Maximum = 100;
         opacity.Minimum = 35;
         opacity.Value = 88;
@@ -162,9 +165,35 @@ internal sealed class GearOverlay : Form
         flow.EndUpdate();
     }
 
+    private static Bitmap LoadArt(string name)
+    {
+        using (var stream = typeof(GearOverlay).Assembly.GetManifestResourceStream(name))
+        using (var source = new Bitmap(stream)) return new Bitmap(source);
+    }
+
+    private void UpdatePortrait()
+    {
+        if (portrait == card.Portrait) return;
+        portrait = card.Portrait;
+        var background = new Bitmap(details.Width, details.Height);
+        using (Graphics g = Graphics.FromImage(background))
+        using (var shade = new SolidBrush(Color.FromArgb(160, 9, 10, 14))) {
+            if (portrait == -1) g.DrawImage(hunter, details.ClientRectangle);
+            else {
+                int w = heroes.Width / 3, h = heroes.Height / 2;
+                var source = new Rectangle(portrait % 3 * w, portrait / 3 * h, w, h);
+                g.DrawImage(heroes, details.ClientRectangle, source, GraphicsUnit.Pixel);
+            }
+            g.FillRectangle(shade, details.ClientRectangle);
+        }
+        Image old = details.BackgroundImage;
+        details.BackgroundImage = background;
+        if (old != null) old.Dispose();
+    }
+
     private void LoadIcons()
     {
-        icons.ImageSize = new Size(38, 38);
+        icons.ImageSize = new Size(31, 31);
         icons.ColorDepth = ColorDepth.Depth32Bit;
         using (var stream = typeof(GearOverlay).Assembly.GetManifestResourceStream("GearIcons.png"))
         using (var sheet = new Bitmap(stream)) {
@@ -176,7 +205,7 @@ internal sealed class GearOverlay : Form
         for (int i = 0; i < gear.Length; i++) {
             int part = i;
             var button = new Button { ImageList = icons, TextImageRelation = TextImageRelation.ImageAboveText,
-                Font = new Font(Font.FontFamily, 9), UseMnemonic = false, Padding = Padding.Empty };
+                Font = new Font(Font.FontFamily, 8.5f), UseMnemonic = false, Padding = Padding.Empty };
             AddButton(button, "", 0, 0, 66, delegate { index = part; MoveSlot(0); });
             gear[i] = button;
         }
@@ -184,6 +213,7 @@ internal sealed class GearOverlay : Form
 
     private void RenderCard()
     {
+        UpdatePortrait();
         int[][] rails = { new[] { 0, 1, 2, 3, 9, 11, 13 }, new[] { 8, 4, 5, 6, 10, 12, 7 } };
         foreach (Button button in gear) button.Visible = false;
         for (int side = 0; side < rails.Length; side++) {
@@ -200,8 +230,8 @@ internal sealed class GearOverlay : Form
                 int i = indices[n];
                 string[] row = card.Rows[i];
                 Button button = gear[i];
-                button.SetBounds(side == 0 ? 9 : 363, 82 + n * 456 / indices.Count, 66, 456 / indices.Count - 3);
-                button.Text = row[0] == "专属物品" ? "专属" : row[0];
+                button.SetBounds(side == 0 ? 9 : 387, 82 + n * 481 / indices.Count, 96, 481 / indices.Count - 3);
+                button.Text = row[1] == "空位" ? row[0] + " · 空" : row[1];
                 button.AccessibleName = row[0] + " · " + row[1];
                 tooltip.SetToolTip(button, button.AccessibleName);
                 int sprite;
@@ -222,10 +252,10 @@ internal sealed class GearOverlay : Form
 
     private void AddLine(string text, int x, int y, int width, Color color)
     {
-        var label = new Label { Text = text, UseMnemonic = false, ForeColor = color };
+        var label = new Label { Text = text, UseMnemonic = false, ForeColor = color, BackColor = Color.Transparent };
         int height = TextRenderer.MeasureText(text, Font, new Size(width, 0),
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-        label.SetBounds(x, y, width, height + 3);
+        label.SetBounds(x + 8, y, width, height + 3);
         details.Controls.Add(label);
     }
 
@@ -248,21 +278,29 @@ internal sealed class GearOverlay : Form
         int y = 5;
         if (view == 0) {
             string[] row = card.Rows[index];
-            AddLine(row[0] + " · " + row[1], 3, y, 243, Color.Wheat);
+            AddLine(row[1], 3, y + 8, 243, Color.Wheat);
             y = details.Controls[0].Bottom + 12;
             string[] names = { "主要", "次要", "备选" };
-            bool any = false;
+            string[][] groups = new string[3][];
+            int count = 0;
             for (int i = 0; i < 3; i++) {
-                if (row[i + 2].Length == 0) continue;
-                any = true;
-                AddLine(names[i], 3, y, 52, i == 0 ? Color.LightGreen : Color.LightBlue);
-                foreach (string stat in row[i + 2].Split(new[] { " · " }, StringSplitOptions.None)) {
-                    AddLine(stat, 60, y, 185, ForeColor);
-                    y = details.Controls[details.Controls.Count - 1].Bottom + 3;
-                }
-                y += 9;
+                groups[i] = row[i + 2].Split(new[] { " · " }, StringSplitOptions.RemoveEmptyEntries);
+                count += groups[i].Length;
             }
-            if (!any) AddLine("未选择词条", 3, y, 240, Color.Silver);
+            if (count == 0) AddLine("未选择词条", 3, y, 240, Color.Silver);
+            int stride = (details.Height - y - 8) / Math.Max(count, 1);
+            for (int i = 0; i < 3; i++) {
+                if (groups[i].Length == 0) continue;
+                int top = y;
+                foreach (string stat in groups[i]) {
+                    AddLine(stat, 60, y, 185, ForeColor);
+                    Control label = details.Controls[details.Controls.Count - 1];
+                    int space = Math.Max(stride, label.Height + 3);
+                    label.Top += (space - label.Height) / 2;
+                    y += space;
+                }
+                AddLine(names[i], 3, (top + y - Font.Height) / 2, 52, i == 0 ? Color.LightGreen : Color.LightBlue);
+            }
         } else {
             var lines = view == 1 ? card.Skills : cards[flow.SelectedIndex].Cube;
             if (view == 2) {
@@ -270,7 +308,10 @@ internal sealed class GearOverlay : Form
                 y += 34;
             }
             if (lines.Count == 0) AddLine("请刷新配装工坊后重新打开浮层", 3, y, 240, Color.Silver);
+            int stride = (details.Height - y) / Math.Max(1, lines.Count);
             foreach (string[] line in lines) {
+                int top = y;
+                if (view == 2 || card != cards[flow.SelectedIndex]) y += Math.Max(0, (stride - 44) / 2);
                 AddLine(line[1], 3, y, 75, Color.Wheat);
                 AddLine(line[2], 81, y, 163, ForeColor);
                 y = details.Controls[details.Controls.Count - 1].Bottom;
@@ -278,7 +319,7 @@ internal sealed class GearOverlay : Form
                     AddLine(line[3], 81, y, 163, Color.LightBlue);
                     y = details.Controls[details.Controls.Count - 1].Bottom;
                 }
-                y += 2;
+                y = Math.Max(y + 2, top + stride);
             }
         }
         details.ResumeLayout(true);
@@ -337,6 +378,9 @@ internal sealed class GearOverlay : Form
     protected override void OnFormClosed(FormClosedEventArgs args)
     {
         for (int id = 1; id <= 7; id++) UnregisterHotKey(Handle, id);
+        heroes.Dispose();
+        hunter.Dispose();
+        if (details.BackgroundImage != null) details.BackgroundImage.Dispose();
         tooltip.Dispose();
         icons.Dispose();
         base.OnFormClosed(args);

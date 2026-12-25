@@ -12,6 +12,7 @@ internal sealed class GearCard
     internal GearCard[] People;
     internal int InitialActor;
     internal int Start;
+    internal int Portrait = -1;
     internal string[][] Rows;
     internal readonly List<string[]> Skills = new List<string[]>();
     internal readonly List<string[]> Cube = new List<string[]>();
@@ -74,7 +75,7 @@ internal sealed class GearCard
         if (lines.Length < 2 || lines.Length > 29) throw new FormatException();
         string[] header = lines[0].Split('\t');
         int start;
-        if ((header.Length != 2 && header.Length != 4) || header[0].Length > 80 || !int.TryParse(header[1], out start)
+        if ((header.Length != 2 && header.Length != 4 && header.Length != 5) || header[0].Length > 80 || !int.TryParse(header[1], out start)
             || start < 0 || start >= lines.Length - 1) throw new FormatException();
         var card = new GearCard { Title = header[0], Start = start };
         var rows = new List<string[]>();
@@ -94,10 +95,12 @@ internal sealed class GearCard
         }
         if (rows.Count > 14 || start >= rows.Count) throw new FormatException();
         card.Rows = rows.ToArray();
-        if (header.Length == 4) {
+        if (header.Length >= 4) {
             card.Actor = header[2];
             if (!int.TryParse(header[3], out card.Flow)) throw new FormatException();
         }
+        if (header.Length == 5 && (!int.TryParse(header[4], out card.Portrait) || card.Portrait < -1 || card.Portrait > 5))
+            throw new FormatException();
         return card;
     }
 }

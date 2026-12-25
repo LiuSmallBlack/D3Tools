@@ -209,6 +209,9 @@ function render() {
       <aside class="panel overview">${overview()}</aside>
     </div>`;
 }
+function portraitHero(hero) {
+  return { templar: "crusader", enchantress: "wizard", scoundrel: "demonhunter" }[hero] || hero;
+}
 function gearRails(follower) {
   return [[0, 1, 2, 3, 9, 11, ...(follower ? [13] : [])], [8, 4, 5, 6, 10, 12, 7]];
 }
@@ -246,11 +249,7 @@ function figurePanel() {
           .join("")}</div>`,
     )
     .join("");
-  const hero = follower
-    ? { templar: "crusader", enchantress: "wizard", scoundrel: "demonhunter" }[
-        actor.hero
-      ]
-    : b.hero;
+  const hero = portraitHero(actor.hero);
   const quick = follower
     ? btn("followerPreset", "套用随从预设", "RotateCcw")
     : `<div class="shortcuts">${b.cube.map((id, i) => btn("cube:" + i, itemIcon(id), "", "", cubeLabels(b)[i] + "萃取 · " + (items[id]?.name || "选择威能"))).join("")}

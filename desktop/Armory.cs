@@ -8,7 +8,7 @@ using System.Reflection;
 
 internal static class Armory
 {
-    internal const string Version = "2.7.0";
+    internal const string Version = "2.7.1";
     private const string Prefix = "D3Watch.armory/";
     internal static readonly string DirectoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3Watch", "armory");
@@ -26,8 +26,9 @@ internal static class Armory
             using (Stream source = program.GetManifestResourceStream(Prefix + name))
                 if (source == null || source.Length == 0) return false;
         }
-        using (Stream icons = program.GetManifestResourceStream("GearIcons.png"))
-            if (icons == null || icons.Length == 0) return false;
+        foreach (string name in new[] { "GearIcons.png", "Heroes.png", "Hunter.png" })
+            using (Stream image = program.GetManifestResourceStream(name))
+                if (image == null || image.Length == 0) return false;
         using (Stream prompt = program.GetManifestResourceStream("Prompt.png"))
             return prompt != null && prompt.Length > 0;
     }
