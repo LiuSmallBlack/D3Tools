@@ -11,6 +11,9 @@ namespace KeyHelper
     internal sealed class HelperForm : Form
     {
         private readonly ComboBox profiles = Choice();
+        private readonly ComboBox trigger = Choice();
+        private readonly Label usage = new Label();
+        private Keys triggerKey;
         private readonly ComboBox hotkey = Choice();
         private readonly TextBox name = new TextBox { MaxLength = 100 };
         private readonly Label build = new Label();
@@ -69,9 +72,12 @@ namespace KeyHelper
             Place(hotkey, 455, 112, 90, 28);
             ActionButton("读取浮层配装", 558, 107, 143, ReadBuild);
             ActionButton("解除绑定", 707, 107, 105, delegate { Bind(null); });
-            Place(build, 24, 148, 788, 30);
+            Caption("启动方式", 24, 149, 85);
+            trigger.Items.AddRange(new[] { "开关模式", "按住运行", "单次执行" });
+            Place(trigger, 110, 152, 132, 30);
+            Place(build, 254, 148, 558, 30);
             build.ForeColor = Theme.Accent;
-            string[] headers = { "技能位", "技能与符文", "游戏按键", "策略", "间隔 (ms)", "首次延迟 (ms)" };
+            string[] headers = { "技能位", "技能与符文", "游戏按键", "技能策略", "间隔 (ms)", "首次延迟 (ms)" };
             int[] x = { 24, 108, 362, 467, 586, 700 };
             for (int i = 0; i < x.Length; i++) Caption(headers[i], x[i], 185, 115).ForeColor = Theme.Grey;
             for (int i = 0; i < 6; i++) {
@@ -95,10 +101,12 @@ namespace KeyHelper
                 intervals[i].ValueChanged += Changed;
                 delays[i].ValueChanged += Changed;
             }
-            Caption("先启用快捷键，再回到暗黑 III 按启停键。切出游戏或按 Enter、Tab、Esc 会停止。", 24, 495, 788).ForeColor = Theme.Grey;
+            Place(usage, 24, 495, 788, 34);
+            usage.ForeColor = Theme.Grey;
             Caption("配装切换时载入已绑定的配置。最小化可继续使用，关闭窗口会停用助手。", 24, 531, 788).ForeColor = Theme.Grey;
             name.TextChanged += Changed;
             hotkey.SelectedIndexChanged += Changed;
+            trigger.SelectedIndexChanged += Changed;
             Shown += delegate { Guard(Initialize); };
             clock.Tick += delegate { Guard(Poll); };
             FormClosing += delegate(object sender, FormClosingEventArgs args) {
@@ -189,9 +197,16 @@ namespace KeyHelper
 
         private void UpdateFields()
         {
+            var mode = (StartMode)(trigger.SelectedIndex + 1);
+            string key = hotkey.Text;
+            if (mode == StartMode.WhileHeld)
+                usage.Text = "按住 " + key + " 执行整套配置，松开停止并释放持续按住的技能，取消未到时间的技能。";
+            else if (mode == StartMode.Once)
+                usage.Text = "按一次 " + key + " 按首次延迟依次触发，每个启用的技能只点按一次。再次按键可取消未执行的技能。";
+            else usage.Text = "按 " + key + " 启动，再按一次停止。切出游戏或按 Enter、Tab、Esc 会停止。";
             build.Text = binding.Length == 0 ? "未绑定配装 · 打开 Windows 游戏浮层后可读取六个技能位" : "绑定配装   " + binding;
             for (int i = 0; i < 6; i++) {
-                intervals[i].Enabled = modes[i].SelectedIndex == 2;
+                intervals[i].Enabled = mode != StartMode.Once && modes[i].SelectedIndex == 2;
                 delays[i].Enabled = modes[i].SelectedIndex > 0;
             }
         }
@@ -213,6 +228,7 @@ namespace KeyHelper
             profiles.SelectedIndex = next;
             name.Text = profile.Name;
             hotkey.SelectedItem = profile.Toggle;
+            trigger.SelectedIndex = (int)profile.Trigger - 1;
             binding = profile.Build;
             for (int i = 0; i < 6; i++) {
                 Binding slot = profile.Slots[i];
@@ -228,7 +244,8 @@ namespace KeyHelper
 
         private Profile Collect()
         {
-            var profile = new Profile { Name = name.Text.Trim(), Toggle = hotkey.Text, Build = binding };
+            var profile = new Profile { Name = name.Text.Trim(), Toggle = hotkey.Text, Build = binding,
+                Trigger = (StartMode)(trigger.SelectedIndex + 1) };
             for (int i = 0; i < 6; i++) {
                 profile.Slots[i] = new Binding { Key = keys[i].Text, Skill = skills[i].Text,
                     Mode = (Strategy)(modes[i].SelectedIndex + 1), Interval = (int)intervals[i].Value, Delay = (int)delays[i].Value };
@@ -351,8 +368,9 @@ namespace KeyHelper
         {
             Profile profile = list[selected];
             if (profile.Slots.All(s => s.Mode == Strategy.Disabled)) throw new InvalidDataException("请先为至少一个技能选择按住或连点。");
+            triggerKey = (Keys)Enum.Parse(typeof(Keys), profile.Toggle);
             ready = true;
-            SetState("已就绪 · 在暗黑 III 内按 " + profile.Toggle + " 启停", profile.Toggle + " 待命");
+            SetState("已就绪 · 暗黑 III · " + profile.Toggle + " · " + trigger.Text, profile.Toggle + " 待命");
         }
 
         private void Poll()
@@ -386,12 +404,13 @@ namespace KeyHelper
                 registered = false;
             }
             if (focused && !registered) {
-                Keys key = (Keys)Enum.Parse(typeof(Keys), list[selected].Toggle);
-                registered = GameInput.RegisterHotKey(Handle, 21, 0x4000, key);
+                // MOD_NOREPEAT keeps a held trigger from restarting a stopped run.
+                registered = GameInput.RegisterHotKey(Handle, 21, 0x4000, triggerKey);
                 if (!registered) throw new InvalidOperationException("启停键已被占用，请换一个功能键。");
             }
             if (engine.Running) {
-                engine.Tick(elapsed.ElapsedMilliseconds, focused && !GameInput.InterruptRequested());
+                engine.Tick(elapsed.ElapsedMilliseconds, focused && !GameInput.InterruptRequested(),
+                    GameInput.IsDown(triggerKey));
                 if (!engine.Running) Standby();
             }
         }
@@ -407,10 +426,15 @@ namespace KeyHelper
         {
             if (message.Msg == 0x312 && message.WParam.ToInt32() == 21 && registered && ready) {
                 Guard(delegate {
-                    if (engine.Running) Standby();
-                    else if (GameInput.InGame()) {
-                        engine.Start(list[selected], elapsed.ElapsedMilliseconds);
-                        SetState("运行中 · " + list[selected].Name, list[selected].Toggle + " 运行中");
+                    Profile profile = list[selected];
+                    // A fast release and new press can land between two timer ticks.
+                    if (engine.Running && profile.Trigger != StartMode.WhileHeld) Standby();
+                    else if (GameInput.InGame() && !GameInput.InterruptRequested()) {
+                        long now = elapsed.ElapsedMilliseconds;
+                        engine.Start(profile, now);
+                        engine.Tick(now, true, GameInput.IsDown(triggerKey));
+                        if (engine.Running) SetState(trigger.Text + " · " + profile.Name, profile.Toggle + " 运行中");
+                        else Standby();
                     }
                 });
                 return;

@@ -6,6 +6,7 @@ using System.Text;
 
 namespace KeyHelper
 {
+    internal enum StartMode { Toggle = 1, WhileHeld, Once }
     internal enum Strategy { Disabled = 1, Hold, Repeat }
 
     internal sealed class Binding
@@ -26,6 +27,7 @@ namespace KeyHelper
         internal string Name = "默认配置";
         internal string Build = "";
         internal string Toggle = "F2";
+        internal StartMode Trigger = StartMode.Toggle;
         internal Binding[] Slots = Defaults.Select(key => new Binding { Key = key }).ToArray();
 
         internal static string BuildName(GearCard card)
@@ -51,6 +53,7 @@ namespace KeyHelper
             if (String.IsNullOrWhiteSpace(Name) || Name.IndexOfAny("[]\r\n".ToCharArray()) >= 0 ||
                 Name.Equals("General", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("请输入有效配置名，不能包含方括号或使用 General。");
+            if (!Enum.IsDefined(typeof(StartMode), Trigger)) throw new InvalidDataException("无效启动方式。");
             if (!Hotkeys.Contains(Toggle)) throw new InvalidDataException("请选择 F1 到 F11 作为启停键。");
             if (Build.IndexOfAny("\r\n".ToCharArray()) >= 0) throw new InvalidDataException("无效配装名称");
             var used = new HashSet<string>();
@@ -118,6 +121,7 @@ namespace KeyHelper
                 var section = sections[name];
                 var profile = new Profile { Name = name, Build = Value(section, "d3build", ""),
                     Toggle = Value(section, "d3toggle", Value(general, "starthotkey", "F2")).ToUpperInvariant() };
+                profile.Trigger = (StartMode)Number(section, "lazymode", 1);
                 if (!Profile.Hotkeys.Contains(profile.Toggle)) { profile.Toggle = "F2"; skipped++; }
                 for (int i = 0; i < 6; i++) {
                     int n = i + 1;
@@ -152,6 +156,7 @@ namespace KeyHelper
                 ini.AppendLine("[" + profile.Name + "]");
                 ini.AppendLine("d3build=" + profile.Build);
                 ini.AppendLine("d3toggle=" + profile.Toggle);
+                ini.AppendLine("lazymode=" + (int)profile.Trigger);
                 for (int i = 0; i < 6; i++) {
                     Binding slot = profile.Slots[i];
                     int n = i + 1;

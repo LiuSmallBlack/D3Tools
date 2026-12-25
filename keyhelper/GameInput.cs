@@ -44,6 +44,8 @@ namespace KeyHelper
               catch (System.ComponentModel.Win32Exception) { return false; }
         }
 
+        internal static bool IsDown(Keys key) { return GetAsyncKeyState(key) < 0; }
+
         internal static bool InterruptRequested()
         {
             return GetAsyncKeyState(Keys.Enter) < 0 || GetAsyncKeyState(Keys.Escape) < 0 || GetAsyncKeyState(Keys.Tab) < 0;

@@ -22,21 +22,31 @@ namespace KeyHelper
             active = profile;
         }
 
-        internal void Tick(long now, bool focused)
+        internal void Tick(long now, bool focused, bool triggerDown = false)
         {
-            if (!focused || !Running) { Stop(); return; }
+            if (!focused || !Running || (active.Trigger == StartMode.WhileHeld && !triggerDown)) {
+                Stop();
+                return;
+            }
+            bool once = active.Trigger == StartMode.Once;
+            bool pending = false;
             for (int i = 0; i < due.Length; i++) {
                 Binding slot = active.Slots[i];
-                if (slot.Mode == Strategy.Disabled || now < due[i]) continue;
+                if (slot.Mode == Strategy.Disabled || due[i] == long.MaxValue) continue;
+                if (now < due[i]) {
+                    pending = true;
+                    continue;
+                }
                 if (!send(slot.Key, true)) { Stop(); throw new InvalidOperationException("按键发送失败"); }
                 held.Add(slot.Key);
-                if (slot.Mode == Strategy.Hold) due[i] = long.MaxValue;
+                if (!once && slot.Mode == Strategy.Hold) due[i] = long.MaxValue;
                 else {
                     if (!send(slot.Key, false)) { Stop(); throw new InvalidOperationException("按键释放失败"); }
                     held.Remove(slot.Key);
-                    due[i] = now + slot.Interval;
+                    due[i] = once ? long.MaxValue : now + slot.Interval;
                 }
             }
+            if (once && !pending) Stop();
         }
 
         internal void Stop()

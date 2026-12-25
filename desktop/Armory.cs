@@ -8,7 +8,7 @@ using System.Reflection;
 
 internal static class Armory
 {
-    internal const string Version = "2.8.0";
+    internal const string Version = "2.8.1";
     private const string Prefix = "D3Watch.armory/";
     internal static readonly string DirectoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3Watch", "armory");
