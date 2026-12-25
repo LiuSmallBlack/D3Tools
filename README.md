@@ -2,18 +2,18 @@
 
 [下载 Windows 一体安装包](https://github.com/LiuSmallBlack/D3Tools/releases/latest/download/D3Tools-Setup.exe) · 双击安装后，从桌面启动 D3Tools，点击侧栏的 **配装工坊**。升级前请先从托盘退出旧版。
 
-D3Tools 2.8.1 是一款 Windows 桌面工具，用于排查《暗黑破坏神 III》进程退出、战网重复登录，以及《魔兽世界》卡顿后返回登录界面等问题。它把游戏进程、客户端日志和系统采样按时间整理成事件，方便对照故障前后的变化。
+D3Tools 2.9.0 是一款 Windows 桌面工具，用于排查《暗黑破坏神 III》进程退出、战网重复登录，以及《魔兽世界》卡顿后返回登录界面等问题。它把游戏进程、客户端日志和系统采样按时间整理成事件，方便对照故障前后的变化。
 
 ## 配装工坊
 
 - 从 D3Tools 侧栏或托盘选择 **配装工坊**。也可从 Windows 开始菜单打开 **暗黑3配装工坊**，单独配装无需启动监控。
-- 主程序内置配装页面，打开时自动写入 %LOCALAPPDATA%\D3Watch\armory，由默认浏览器显示。开发时也可以用新版 Edge 或 Chrome 打开 [index.html](armory/index.html)。装备库、流派模板、赛季主题和随从预设可离线使用。
+- Windows 配装工坊使用原生 WinForms 控件，三个入口共用一个窗口。装备库、流派模板、赛季主题和随从预设可离线使用。
 - 联网后可查看国服单人天梯成绩和 D3Speed 玩家上传的装备快照。两类数据独立采集，复制快照后可编辑装备词条和随从。
-- 配装保存在当前浏览器本地。安装版打开的本地页面、线上站点、独立 Electron 客户端各自保存数据。更换浏览器、移动目录或切换版本前，请先导出 JSON，再到目标版本导入。
+- 桌面配装保存在 %LOCALAPPDATA%\D3Watch\armory\builds.json。旧版用户请先在原配装页的「导入与备份」中导出 JSON，再从桌面工坊点击「导入 JSON」。导入会新增副本。
 
 ## 游戏浮层
 
-1. 安装新版后，在本地配装工坊或网页选中装备，点击 **游戏浮层 → 打开 Windows 透明浮层**，允许浏览器打开 D3Tools。在浮层第二个下拉框选择角色或三名随从。按 **Ctrl + Alt + F** 可轮换角色和随从。方案内的随从使用实际配装，其余显示冲层预设。浮层独立运行，无需启动监控。
+1. 桌面工坊选中装备后直接点击 **游戏浮层**。网页用户选择 **游戏浮层 → 打开 Windows 透明浮层**，允许浏览器打开 D3Tools。在浮层第二个下拉框选择角色或三名随从。按 **Ctrl + Alt + F** 可轮换角色和随从。方案内的随从使用实际配装，其余显示冲层预设。浮层独立运行，无需启动监控。
 2. 用窗口化或无边框窗口运行游戏。点击左右装备图标查看中央词条，点击「技能」查看技能与符文，「萃取」查看角色魔盒。按 **Ctrl + Alt + V** 循环切页。拖动浮层顶部移动，滑块调整不透明度。通过顶部下拉框或 **Ctrl + Alt + ↑ / ↓** 切换流派，保留当前部位。按 **Ctrl + Alt + ← / →** 切换部位，按 **Ctrl + Alt + L** 切换鼠标穿透。快捷键被占用时可在卡片上操作，解锁键不可用时禁用穿透。
 3. Windows 浮层按当前方案、已保存方案和攻略模板顺序接收快照，超出系统链接长度时优先当前和最近保存的配装。浏览器小窗可直接从顶部下拉框切换全部方案。修改后再次打开即可更新。网页也可使用浏览器画中画实时同步编辑，支持情况取决于浏览器和安全上下文，普通弹窗可用 PowerToys 置顶。
 
@@ -39,7 +39,7 @@ D3Tools 2.8.1 是一款 Windows 桌面工具，用于排查《暗黑破坏神 II
 ## 编译与启动
 
 1. 在 Windows 上[下载源码 ZIP](https://github.com/LiuSmallBlack/D3Tools/archive/refs/heads/main.zip) 并解压，或用 Git 克隆仓库。
-2. 双击 [Build.cmd](Build.cmd)。脚本调用 .NET Framework 4.x 的 C# 编译器 `csc.exe`，在当前目录生成主程序和安装程序，并执行安装包资源检查。主程序通过 [Armory.rsp](desktop/Armory.rsp) 嵌入前端文件，新增静态文件时请同步更新此清单和 [Armory.cs](desktop/Armory.cs) 的文件列表。
+2. 安装 Node.js 22 或更高版本后双击 [Build.cmd](Build.cmd)。[数据构建脚本](desktop/armory/catalog.cjs) 从共享规则生成内嵌的 Armory.json。脚本调用 .NET Framework 编译器生成主程序和安装程序，执行安装包资源检查。使用安装包无需 Node.js。
 3. 运行 `D3Tools-Setup.exe` 安装，或直接运行 `D3Watch.exe`。主程序启动时会请求管理员权限。
 4. 打开 **监控设置**。如果只想排查掉线或游戏退出，勾选 **仅诊断**。关闭主窗口会收至系统托盘，彻底停止监控请选 **退出程序**。
 
@@ -75,7 +75,7 @@ D3Tools 2.8.1 是一款 Windows 桌面工具，用于排查《暗黑破坏神 II
 
 ## 源码导航
 
-- [配装界面](armory/app.js) · [装备数据](armory/catalog.js) · [赛季主题](armory/themes.js) · [随从](armory/followers.js) · [天梯快照](armory/live.js)
+- [桌面工坊](desktop/armory/Workshop.cs) · [网页配装界面](armory/app.js) · [装备数据](armory/catalog.js) · [赛季主题](armory/themes.js) · [随从](armory/followers.js) · [天梯快照](armory/live.js)
 - [独立 Windows 版](armory/windows) 使用 Electron 和 NSIS。在 armory 目录运行构建脚本，工作目录需准备解压的 runtime、nsis/mac/makensis 和脚本引用的 Node 依赖。构建 D3Watch 时只需 .NET Framework。
 - [天梯同步](armory/server) 使用 Python 采集公开数据。按 systemd 单元配置部署到 /opt/d3-armory/server，准备可写的 server/cache 和 site/live 目录，供定时任务输出 cn.json。客户端读取地址配置在 live.js。
 

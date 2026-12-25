@@ -7,7 +7,7 @@ using System.Windows.Forms;
 partial class Watch {
     static void OpenArmory(object sender, EventArgs args) {
         try {
-            Armory.Open();
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/armory") { UseShellExecute = false });
         } catch (Exception error) {
             MessageBox.Show(error.Message, "无法打开配装工坊");
         }
@@ -32,7 +32,9 @@ partial class Watch {
             return;
         }
         if (args.Length == 1 && args[0] == "/armory") {
-            OpenArmory(null, EventArgs.Empty);
+            Application.EnableVisualStyles();
+            try { Workshop.Run(); }
+            catch (Exception error) { MessageBox.Show(error.Message, "无法打开配装工坊"); }
             return;
         }
         Application.EnableVisualStyles();

@@ -112,6 +112,10 @@ internal static class D3WatchSetup
     private static void EnsureClosed()
     {
         System.Threading.Mutex active;
+        if (System.Threading.Mutex.TryOpenExisting("D3Tools.Armory", out active)) {
+            active.Dispose();
+            throw new InvalidOperationException("请关闭配装工坊后重试。");
+        }
         if (System.Threading.Mutex.TryOpenExisting("LocalD3ToolsKeyHelper", out active)) {
             active.Dispose();
             throw new InvalidOperationException("请关闭按键助手后重试。");
