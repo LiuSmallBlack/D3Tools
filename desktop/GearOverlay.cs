@@ -40,6 +40,8 @@ internal sealed class GearOverlay : Form
     private static extern int SetWindowLong(IntPtr window, int index, int value);
 
     private const int ExtendedStyle = -20, Transparent = 0x20, HotKey = 0x0312;
+    private readonly Timer helperTimer = new Timer { Interval = 400 };
+    private readonly Button helper = new Button();
     private readonly Label title = new Label();
     private readonly Bitmap heroes = LoadArt("Heroes.png");
     private readonly Bitmap hunter = LoadArt("Hunter.png");
@@ -74,13 +76,19 @@ internal sealed class GearOverlay : Form
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(492, 666);
         AutoScaleMode = AutoScaleMode.None;
-        AddLabel(title, 13, 4, 430, 34, Color.Silver);
+        AddLabel(title, 13, 4, 300, 34, Color.Silver);
         title.Cursor = Cursors.SizeAll;
         title.MouseDown += delegate { dragStart = PointToClient(Cursor.Position); };
         title.MouseMove += delegate(object sender, MouseEventArgs e) {
             if (e.Button == MouseButtons.Left)
                 Location = new Point(Cursor.Position.X - dragStart.X, Cursor.Position.Y - dragStart.Y);
         };
+        AddButton(helper, "按键助手", 317, 5, 119, KeyHelper.OverlayLink.Open);
+        helperTimer.Tick += delegate {
+            try { helper.Text = KeyHelper.OverlayLink.Status(); }
+            catch (Exception) { helper.Text = "按键助手"; }
+        };
+        helperTimer.Start();
         AddButton(new Button(), "×", 444, 5, 38, delegate { Close(); });
         flow.SetBounds(10, 44, 300, 30);
         flow.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -94,6 +102,8 @@ internal sealed class GearOverlay : Form
             foreach (GearCard person in build.People)
                 actor.Items.Add(person == build ? "角色" : person.Title);
             actor.SelectedIndex = previous;
+            try { KeyHelper.OverlayLink.Publish(build); }
+            catch (Exception error) { tooltip.SetToolTip(helper, error.Message); }
         };
         Controls.Add(flow);
         actor.SetBounds(316, 44, 166, 30);
@@ -378,6 +388,7 @@ internal sealed class GearOverlay : Form
     protected override void OnFormClosed(FormClosedEventArgs args)
     {
         for (int id = 1; id <= 7; id++) UnregisterHotKey(Handle, id);
+        helperTimer.Dispose();
         heroes.Dispose();
         hunter.Dispose();
         if (details.BackgroundImage != null) details.BackgroundImage.Dispose();

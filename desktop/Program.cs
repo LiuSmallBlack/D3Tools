@@ -15,6 +15,12 @@ partial class Watch {
 
     [STAThread]
     static void Main(string[] args) {
+        if (args.Length == 1 && args[0] == "/keys") {
+            Application.EnableVisualStyles();
+            try { KeyHelper.OverlayLink.Run(); }
+            catch (Exception error) { MessageBox.Show(error.Message, "无法启动按键助手"); }
+            return;
+        }
         if (args.Length > 0 && args[0] == "/overlay") {
             if (args.Length != 2) return;
             try {

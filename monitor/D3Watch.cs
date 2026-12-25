@@ -51,7 +51,7 @@ partial class Watch : Form {
 
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Log = Path.Combine(Local,"D3Watch","D3Watch.log");
-    static readonly string[] Games = {"Diablo III","Diablo III64","Diablo IIIra","Diablo III64ra"};
+    internal static readonly string[] Games = {"Diablo III","Diablo III64","Diablo IIIra","Diablo III64ra"};
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval=3000 };
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Bitmap reference;
@@ -117,7 +117,7 @@ partial class Watch : Form {
         minutes.ValueChanged+=Save;
         autostart.CheckedChanged+=Save;
         ResumeLayout(true);
-        MinimumSize=SizeFromClientSize(new Size(Px(660),Px(460)));
+        MinimumSize=SizeFromClientSize(new Size(Px(660),Px(480)));
         ClientSizeChanged+=delegate {ResizeDashboard();};
         ResizeDashboard();
         LoadDay();RefreshFaults();
@@ -127,6 +127,7 @@ partial class Watch : Form {
         tray.ContextMenuStrip=new ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("打开监控",null,delegate {Restore();});
         tray.ContextMenuStrip.Items.Add("配装工坊",null,OpenArmory);
+        tray.ContextMenuStrip.Items.Add("按键助手",null,KeyHelper.OverlayLink.Open);
         tray.ContextMenuStrip.Items.Add("退出程序",null,delegate {ExitWatch();});
         tray.BalloonTipClicked+=delegate {Restore();Page(false);Choose(0);if(events.Items.Count>0) events.SelectedIndex=0;};
         tray.DoubleClick+=delegate {Restore();};

@@ -62,6 +62,7 @@ internal static class D3WatchSetup
         Directory.CreateDirectory(StartMenuDirectory);
         CreateShortcut(Path.Combine(StartMenuDirectory, ProductName + ".lnk"), command, InstallDirectory, "启动游戏监控与配装工坊");
         CreateShortcut(Path.Combine(StartMenuDirectory, "暗黑3配装工坊.lnk"), command, InstallDirectory, "打开本地配装工坊", "/armory");
+        CreateShortcut(Path.Combine(StartMenuDirectory, "暗黑3按键助手.lnk"), command, InstallDirectory, "打开按键助手", "/keys");
         CreateShortcut(Path.Combine(StartMenuDirectory, "卸载 " + ProductName + ".lnk"), setup, InstallDirectory, "卸载 D3Tools", "/uninstall");
 
         using (RegistryKey protocol = Registry.CurrentUser.CreateSubKey(OverlayKey)) {
@@ -111,6 +112,10 @@ internal static class D3WatchSetup
     private static void EnsureClosed()
     {
         System.Threading.Mutex active;
+        if (System.Threading.Mutex.TryOpenExisting("LocalD3ToolsKeyHelper", out active)) {
+            active.Dispose();
+            throw new InvalidOperationException("请关闭按键助手后重试。");
+        }
         if (System.Threading.Mutex.TryOpenExisting("LocalD3WatchReconnect-Black", out active))
         {
             active.Dispose();
@@ -126,7 +131,7 @@ internal static class D3WatchSetup
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, false);
         Registry.CurrentUser.DeleteSubKeyTree(OverlayKey, false);
         DeleteFile(Path.Combine(DesktopDirectory, ProductName + ".lnk"));
-        foreach (string name in new[] { ProductName, "卸载 " + ProductName, "暗黑3配装工坊" })
+        foreach (string name in new[] { ProductName, "卸载 " + ProductName, "暗黑3配装工坊", "暗黑3按键助手" })
             DeleteFile(Path.Combine(StartMenuDirectory, name + ".lnk"));
         try { Directory.Delete(StartMenuDirectory); } catch (IOException) { }
         DeleteFile(Path.Combine(InstallDirectory, "D3Watch.exe"));
@@ -163,7 +168,7 @@ internal static class D3WatchSetup
             header.Paint+=delegate(object sender, PaintEventArgs e){Theme.Pulse(e.Graphics,24,22,40);};
             header.Controls.Add(new Label {Text="D3Tools   /   游戏监控与配装工坊",ForeColor=Color.White,Left=78,Top=24,Height=40,Width=400,Font=new Font("Microsoft YaHei UI",16,FontStyle.Bold)});
             Controls.Add(header);
-            Controls.Add(new Label { Left = 26, Top = 105, Width = 462, Height = 53, Text = "一次安装游戏监控和配装工坊。启动后，点击侧栏「配装工坊」即可在浏览器中打开本地配装页面。" });
+            Controls.Add(new Label { Left = 26, Top = 105, Width = 462, Height = 53, Text = "一次安装游戏监控、配装工坊与按键助手。可从开始菜单单独打开配装工坊和按键助手。" });
             Controls.Add(new Label { Left = 26, Top = 158, Width = 461, Height = 28, Text = "安装位置  " + InstallDirectory, AutoEllipsis = true });
             startAtLogon = new CheckBox { Left = 26, Top = 197, Width = 420, Height = 24, Text = "登录 Windows 后自动启动监控", Checked = Registry.GetValue(@"HKEY_CURRENT_USER\" + RunKeyPath, "D3Watch", null) != null };
             runNow = new CheckBox { Left = 26, Top = 232, Width = 420, Height = 24, Text = "安装完成后立即启动 D3Tools", Checked = true };
