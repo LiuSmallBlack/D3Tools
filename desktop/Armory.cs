@@ -7,7 +7,7 @@ using System.Reflection;
 
 internal static class Armory
 {
-    internal const string Version = "2.9.0";
+    internal const string Version = "2.9.1";
     internal static readonly string DirectoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3Watch", "armory");
 

@@ -175,7 +175,7 @@ internal sealed class GearOverlay : Form
         flow.EndUpdate();
     }
 
-    private static Bitmap LoadArt(string name)
+    internal static Bitmap LoadArt(string name)
     {
         using (var stream = typeof(GearOverlay).Assembly.GetManifestResourceStream(name))
         using (var source = new Bitmap(stream)) return new Bitmap(source);

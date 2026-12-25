@@ -7,21 +7,30 @@ using Words = System.Collections.Generic.Dictionary<string,string>;
 
 internal sealed partial class Workshop {
     void Render() {
+        stage.Invalidate();
         editor.SuspendLayout();
         editor.AutoScrollPosition=Point.Empty;
-        while(editor.Controls.Count>0) editor.Controls[0].Dispose();
+        while(editor.Controls.Count>0) {
+            var control=editor.Controls[0];
+            hints.SetToolTip(control,null);
+            control.Dispose();
+        }
         for(int i=0;i<tabs.Length;i++) {
-            ((Command)tabs[i]).Selected=i==page;
+            ((ForgeButton)tabs[i]).Selected=i==page;
             tabs[i].Invalidate();
         }
         for(int i=0;i<slots.Length;i++) {
-            var button=(Command)slots[i];
+            var button=(ForgeButton)slots[i];
             button.Visible=i<Gear.Length && !(companion && i==12 && Actor!="templar");
             if(!button.Visible) continue;
             string id=Gear[i].id;
             button.Text=id==""?db.slots[i]+" · 空位":db.Item(id);
             button.Selected=i==selected && page==0;
-            button.ForeColor=id!="" && db.items[id].set ? Theme.Green : Theme.Ink;
+            Equipment item;
+            db.items.TryGetValue(id,out item);
+            button.Sprite=item==null?-1:i==10?10:item.icon;
+            button.ForeColor=item==null?Muted:item.set?SetGreen:item.eth?Ice:Orange;
+            hints.SetToolTip(button,db.slots[i]+" · "+button.Text);
             button.Invalidate();
         }
         switch(page) {
@@ -52,8 +61,9 @@ internal sealed partial class Workshop {
         selected=page=0;
         Render();
     }
-    void Pick(string label,int y,Words options,string current,Action<string> change,int x=16,int width=595,bool empty=true) {
-        int offset=label.Length==0?0:100;
+    void Pick(string label,int y,Words options,string current,Action<string> change,int x=16,int width=0,bool empty=true) {
+        if(width==0) width=editor.ClientSize.Width-38;
+        int offset=label.Length==0?0:92;
         if(offset>0) LabelAt(editor,label,x,y,offset);
         var menu=Put(editor,Dropdown(),x+offset,y,width-offset,28);
         var keys=options.Keys.ToList();
@@ -61,6 +71,7 @@ internal sealed partial class Workshop {
         menu.Items.AddRange(options.Values.ToArray());
         menu.SelectedIndex=keys.IndexOf(current);
         menu.DropDownWidth=Math.Max(360,menu.Width);
+        if(x+width>=editor.ClientSize.Width-48) menu.Anchor|=AnchorStyles.Right;
         menu.SelectionChangeCommitted += delegate {
             if(menu.SelectedIndex<0) return;
             var key=keys[menu.SelectedIndex];
@@ -88,6 +99,21 @@ internal sealed partial class Workshop {
         if(slot==11 && Gear[12].id!="" && !db.Fits(Actor,Gear,12,Gear[12].id,plan.theme)) Gear[12]=new Roll();
         if(plan.special.ContainsKey("slot") && plan.gear.Select((r,i)=>r.id=="" && i.ToString()==plan.special["slot"]).Any(x=>x)) plan.special.Clear();
     }
+    void Section(string label,int x,int count) {
+        Put(editor,new Label { Text=label+"   "+count, ForeColor=Gold, Font=heading },x,128,225,26);
+    }
+    void StatLine(int x,int y,int width,string text,string group,Action remove) {
+        int offset=group==""?0:52;
+        if(offset>0) Put(editor,new Label { Text=group, Font=small, BackColor=Tile,
+            ForeColor=group=="主要"?Ice:Muted, TextAlign=ContentAlignment.MiddleCenter },x,y,offset,34);
+        var label=Put(editor,new Label { Text=text, BackColor=Tile, AutoEllipsis=true, UseMnemonic=false,
+            TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(6,0,0,0) },x+offset,y,width-offset-34,34);
+        hints.SetToolTip(label,text);
+        var clear=ActionButton(editor,"×",x+width-34,y,34,delegate { remove(); Changed(); Render(); });
+        clear.ForeColor=Muted;
+        clear.AccessibleName="移除"+text;
+        hints.SetToolTip(clear,clear.AccessibleName);
+    }
     void EquipmentPanel() {
         var r=Gear[selected];
         var available=ItemOptions((k,x)=>k==r.id || (db.Fits(Actor,Gear,selected,k,plan.theme) &&
@@ -96,27 +122,35 @@ internal sealed partial class Workshop {
         Pick(db.slots[selected],16,available,r.id,k=>Equip(selected,k));
         if(r.id=="") return;
         var item=db.items[r.id];
-        LabelAt(editor,item.effect,16,51,590,54);
-        LabelAt(editor,"必选词条",16,112,280);
-        LabelAt(editor,"备选与替换关系",316,112,285);
-        int y=145;
-        foreach(var key in r.must) {
+        var picker=(ComboBox)editor.Controls[editor.Controls.Count-1];
+        picker.Font=heading;
+        picker.ForeColor=slots[selected].ForeColor;
+        var effect=Put(editor,new Label { Text=string.IsNullOrEmpty(item.effect)?db.names[Actor]+"  ·  "+db.Season(plan):item.effect,
+            BackColor=Tile, ForeColor=Gold, Padding=new Padding(10,0,10,0), TextAlign=ContentAlignment.MiddleLeft,
+            AutoEllipsis=true, UseMnemonic=false },16,58,editor.ClientSize.Width-38,58);
+        effect.Anchor|=AnchorStyles.Right;
+        hints.SetToolTip(effect,effect.Text);
+        int column=(editor.ClientSize.Width-54)/2;
+        int right=32+column;
+        Section("必选词条",16,r.must.Count);
+        Section("备选与替换关系",right,r.alt.Count);
+        int y=160, other=160;
+        foreach(var key in r.must.OrderBy(k=>db.stats[k].secondary)) {
             var stat=db.stats[key];
-            ActionButton(editor,(stat.secondary?"次要   ":"主要   ")+stat.name+"   ×",16,y,279,delegate { r.must.Remove(key); Changed(); Render(); });
-            y+=37;
+            StatLine(16,y,column,stat.name,stat.secondary?"次要":"主要",delegate { r.must.Remove(key); });
+            y+=39;
         }
-        int other=145;
         foreach(var key in r.alt) {
-            ActionButton(editor,db.Alternate(plan,r,selected,key,companion)+"   ×",316,other,295,delegate { r.alt.Remove(key); Changed(); Render(); });
-            other+=37;
+            StatLine(right,other,column,db.Alternate(plan,r,selected,key,companion),"",delegate { r.alt.Remove(key); });
+            other+=39;
         }
         var options=item.options[Actor].Except(r.must).Except(r.alt).ToDictionary(k=>k,k=>(db.stats[k].secondary?"次要 · ":"主要 · ")+db.stats[k].name);
         Pick("添加必选",y+4,options,"",k=>{
             var old=r.must.FirstOrDefault(a=>db.stats[a].group==db.stats[k].group);
             if(old!=null) { r.must.Remove(old); r.alt.Add(old); }
             r.must.Add(k);
-        },16,279);
-        Pick("添加备选",other+4,options,"",k=>r.alt.Add(k),316,295);
+        },16,column);
+        Pick("添加备选",other+4,options,"",k=>r.alt.Add(k),right,column);
     }
     void SkillsPanel() {
         if(companion) {
@@ -193,17 +227,20 @@ internal sealed partial class Workshop {
     }
     void Note(string label,int y,string value,Action<string> set) {
         LabelAt(editor,label,16,y,100);
-        var box=Put(editor,new TextBox { Multiline=true, Text=value, ScrollBars=ScrollBars.Vertical },116,y,490,80);
+        var box=Put(editor,new TextBox { BackColor=Tile, ForeColor=Ivory, Multiline=true, Text=value, ScrollBars=ScrollBars.Vertical },116,y,490,80);
         box.TextChanged+=delegate { set(box.Text); Changed(); };
     }
     void Checklist() {
-        var grid=Put(editor,new ListView { View=View.Details,FullRowSelect=true,GridLines=true,HeaderStyle=ColumnHeaderStyle.Nonclickable },8,8,editor.ClientSize.Width-16,editor.ClientSize.Height-16);
+        var grid=Put(editor,new ListView { ShowItemToolTips=true, BackColor=Slate, ForeColor=Ivory, BorderStyle=BorderStyle.None, View=View.Details,FullRowSelect=true,GridLines=false,HeaderStyle=ColumnHeaderStyle.Nonclickable },8,8,editor.ClientSize.Width-16,editor.ClientSize.Height-16);
         grid.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom;
-        grid.Columns.Add("装备",155); grid.Columns.Add("必选词条",290); grid.Columns.Add("备选",160);
+        grid.Columns.Add("装备",155); grid.Columns.Add("必选词条",290); grid.Columns.Add("备选",Math.Max(120,grid.Width-450));
         for(int i=0;i<Gear.Length;i++) {
             if(companion && i==12 && Actor!="templar") continue;
             var r=Gear[i];
             var row=new ListViewItem(new[]{db.Item(r.id),string.Join(" · ",r.must.Select(k=>db.stats[k].name)),string.Join(" · ",r.alt.Select(k=>db.Alternate(plan,r,i,k,companion)))});
+            row.ToolTipText=string.Join("\n",row.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(cell=>cell.Text));
+            row.ForeColor=slots[i].ForeColor;
+            row.BackColor=i%2==0?Tile:Slate;
             row.Tag=i;
             grid.Items.Add(row);
         }

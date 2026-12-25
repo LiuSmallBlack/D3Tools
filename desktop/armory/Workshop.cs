@@ -13,8 +13,8 @@ internal sealed partial class Workshop : Form {
     readonly ComboBox source = Dropdown(), hero = Dropdown(), season = Dropdown(), actor = Dropdown();
     readonly ListBox plans = new ListBox { BorderStyle=BorderStyle.None, IntegralHeight=false };
     readonly TextBox name = new TextBox { MaxLength=80 };
-    readonly Label status = new Label { ForeColor=Theme.Grey, AutoEllipsis=true };
-    readonly Panel editor = new Panel { AutoScroll=true, BackColor=Color.White };
+    readonly Label status = new Label { ForeColor=Muted, AutoEllipsis=true };
+    readonly Panel editor = new Panel { AutoScroll=true, BackColor=Slate };
     readonly Button[] slots = new Button[14];
     readonly Button[] tabs = new Button[5];
     readonly List<Plan> live = new List<Plan>();
@@ -41,14 +41,13 @@ internal sealed partial class Workshop : Form {
             }
         }
     }
-    static ComboBox Dropdown() { return new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList, DropDownWidth=300, MaxDropDownItems=16 }; }
     static T Put<T>(Control parent,T c,int x,int y,int width,int height) where T:Control {
         parent.Controls.Add(c);
         c.SetBounds(x,y,width,height);
         return c;
     }
     static Button ActionButton(Control parent,string title,int x,int y,int width,Action action,bool primary=false) {
-        var button=Put(parent,new Command { Text=title, Primary=primary, BackColor=Color.White, ForeColor=Theme.Ink },x,y,width,34);
+        var button=Put(parent,new ForgeButton { Text=title, Primary=primary, BackColor=Tile, ForeColor=Ivory },x,y,width,34);
         button.Click += delegate { action(); };
         return button;
     }
@@ -58,18 +57,32 @@ internal sealed partial class Workshop : Form {
     Workshop() {
         Text="D3Tools  ·  配装工坊";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Font=new Font("Microsoft YaHei UI",9.5f);
-        BackColor=Theme.Paper;
-        ForeColor=Theme.Ink;
+        Font=new Font("Microsoft YaHei UI",14,GraphicsUnit.Pixel);
+        BackColor=Night;
+        ForeColor=Ivory;
         StartPosition=FormStartPosition.CenterScreen;
-        ClientSize=new Size(1110,646);
+        DoubleBuffered=true;
+        SuspendLayout();
+        ClientSize=new Size(1240,660);
         MinimumSize=Size;
+        var screen=Screen.FromPoint(Cursor.Position).WorkingArea;
+        ClientSize=new Size(Math.Max(1240,Math.Min(1460,screen.Width-70)),Math.Max(660,Math.Min(850,screen.Height-95)));
         Directory.CreateDirectory(Armory.DirectoryPath);
         if (File.Exists(path)) {
             try { saved=db.Restore(path); }
             catch(Exception ex) { throw new InvalidDataException("无法读取配装，请检查 " + path + "\n" + ex.Message); }
         }
-        LabelAt(this,"配装工坊",16,12,100,34);
+        brand.Font=new Font(Font.FontFamily,21,FontStyle.Bold,GraphicsUnit.Pixel);
+        Controls.Add(brand);
+        plans.BackColor=Slate;
+        plans.ForeColor=Ivory;
+        plans.DrawMode=DrawMode.OwnerDrawFixed;
+        plans.ItemHeight=54;
+        plans.DrawItem+=PaintPlan;
+        name.BackColor=Tile;
+        name.ForeColor=Ivory;
+        name.BorderStyle=BorderStyle.FixedSingle;
+        name.Font=heading;
         Put(this,source,16,58,205,30).Items.AddRange(new[]{"流派库","我的配装","国服实装 · 玩家上传","国服单人天梯"});
         Put(this,hero,16,96,205,30).Items.Add("全部职业");
         hero.Items.AddRange(db.heroes.Keys.Select(k=>db.names[k]).ToArray());
@@ -77,18 +90,22 @@ internal sealed partial class Workshop : Form {
         source.SelectedIndex=saved.Count==0?0:1;
         source.SelectionChangeCommitted += delegate { Browse(); if(source.SelectedIndex>=2) RefreshLive(); };
         hero.SelectionChangeCommitted += delegate { Browse(); };
-        Put(this,plans,16,136,205,388).Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom;
-        plans.HorizontalScrollbar=true;
+        Put(this,plans,16,136,205,388);
+        plans.MouseMove+=(sender,e)=>{
+            int index=plans.IndexFromPoint(e.Location);
+            string tip=index<0?"":plans.Items[index].ToString();
+            if(hints.GetToolTip(plans)!=tip) hints.SetToolTip(plans,tip);
+        };
         plans.SelectedIndexChanged += delegate {
             var row=plans.SelectedItem as Entry;
             if (row==null || row.plan==null) return;
             if (LeavePlan()) LoadPlan(row.plan);
             else plans.ClearSelected();
         };
-        ActionButton(this,"刷新国服",16,534,98,RefreshLive).Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
-        ActionButton(this,"删除方案",123,534,98,Delete).Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
-        ActionButton(this,"导入 JSON",16,577,98,Import).Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
-        ActionButton(this,"导出备份",123,577,98,Export).Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
+        tools[0]=ActionButton(this,"刷新国服",16,534,98,RefreshLive);
+        tools[1]=ActionButton(this,"删除方案",123,534,98,Delete);
+        tools[2]=ActionButton(this,"导入 JSON",16,577,98,Import);
+        tools[3]=ActionButton(this,"导出备份",123,577,98,Export);
         Put(this,season,110,16,111,30).Items.AddRange(db.themes.Values.Select(x=>x[0]).ToArray());
         season.SelectionChangeCommitted += delegate { ChangeSeason(db.themes.Keys.ElementAt(season.SelectedIndex)); };
         Put(this,name,238,16,275,30);
@@ -96,9 +113,9 @@ internal sealed partial class Workshop : Form {
         Put(this,actor,525,16,200,30).Items.Add("角色");
         actor.Items.AddRange(db.presets.Select(f=>db.names[f.hero]+" · "+db.followerModes[f.mode]).ToArray());
         actor.SelectionChangeCommitted += delegate { SwitchActor(); };
-        ActionButton(this,"保存",740,12,83,delegate { SavePlan(false); },true);
-        ActionButton(this,"另存为",832,12,96,delegate { SavePlan(true); });
-        ActionButton(this,"游戏浮层",939,12,151,delegate {
+        actions[0]=ActionButton(this,"保存",740,12,83,delegate { SavePlan(false); },true);
+        actions[1]=ActionButton(this,"另存为",832,12,96,delegate { SavePlan(true); });
+        actions[2]=ActionButton(this,"游戏浮层",939,12,151,delegate {
             Guard(delegate {
                 string url=new Cards(db,selected).Pack(plan,saved.Where(x=>x.id!=plan.id),companion);
                 Process.Start(new ProcessStartInfo(Application.ExecutablePath,"/overlay "+url) { UseShellExecute=false });
@@ -108,14 +125,28 @@ internal sealed partial class Workshop : Form {
         for(int i=0;i<tabs.Length;i++) {
             int index=i;
             tabs[i]=ActionButton(this,labels[i],238+i*172,56,164,delegate { page=index; Render(); });
+            ((ForgeButton)tabs[i]).Tab=true;
         }
+        Controls.Add(stage);
+        stage.Paint+=PaintStage;
         for(int i=0;i<slots.Length;i++) {
             int index=i;
-            slots[i]=ActionButton(this,"",238,101+i*37,207,delegate { selected=index; page=0; Render(); });
+            slots[i]=ActionButton(stage,"",0,0,100,delegate { selected=index; page=0; Render(); });
+            slots[i].Font=small;
+            slots[i].BackColor=Slate;
+            ((ForgeButton)slots[i]).Sheet=icons;
         }
-        Put(this,editor,456,101,634,515).Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-        Put(this,status,16,621,1070,24).Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
+        Put(this,editor,456,101,634,515);
+        Put(this,status,16,621,1070,24);
         FormClosing += (s,e)=> { if(!LeavePlan()) e.Cancel=true; };
+        Arrange();
+        Resize+=delegate {
+            if(WindowState==FormWindowState.Minimized) return;
+            int previous=editor.Width;
+            Arrange();
+            if(plan!=null && page==0 && previous!=editor.Width) Render();
+        };
+        ResumeLayout(true);
         LoadPlan(saved.FirstOrDefault() ?? db.variants["conflict"][0]);
         Browse();
     }
@@ -137,6 +168,7 @@ internal sealed partial class Workshop : Form {
                 plans.Items.Add(new Entry { plan=p, title=db.names[p.hero]+" · "+p.name+(source.SelectedIndex==1?" · "+db.Season(p):"") });
         }
         plans.EndUpdate();
+        plans.Invalidate();
     }
     void LoadPlan(Plan p) {
         plan=Json.Copy(p);
