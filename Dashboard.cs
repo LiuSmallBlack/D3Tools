@@ -18,7 +18,8 @@ partial class Watch {
     readonly Panel settingsContent=new Panel();
     readonly System.Collections.Generic.List<Command> navigation=new System.Collections.Generic.List<Command>();
     Label restartLabel,minuteLabel,eventTitle,brand,battleTitle,gameTitle,dialogTitle;
-    Command mark,logButton;
+    Command mark,logButton,browsePath;
+    Label pathLabel;
     CheckBox alerts;
     Command config,overview;
     int category;
@@ -146,7 +147,10 @@ partial class Watch {
         preferences=new Surface();
         preferences.SetBounds(28,97,782,312);
         settingsContent.Controls.Add(preferences);
-        Put(preferences,"自动恢复与通知",20,9,380,41,13,Ink,true);
+        Put(preferences,"战网程序",23,9,95,40,10,Ink,true);
+        pathLabel=Put(preferences,"",120,9,522,40,10,Ink);
+        browsePath=Btn(preferences,"浏览…",654,9,102,ChooseBattlePath);
+        ShowBattlePath();
         alerts=Option("掉线或游戏退出时显示桌面通知",253,(int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\"+Settings,"Alerts",1)==1);
         alerts.CheckedChanged+=Save;
         info=new Surface();
@@ -240,6 +244,8 @@ partial class Watch {
         preferences.Width=info.Width=width-Px(56);
         pause.Left=preferences.Right-pause.Width;
         foreach(Toggle toggle in preferences.Controls.OfType<Toggle>()) toggle.Width=preferences.Width-Px(49);
+        browsePath.Left=preferences.Width-browsePath.Width-Px(26);
+        pathLabel.Width=browsePath.Left-pathLabel.Left-Px(12);
         restart.Left=preferences.Width-Px(83);
         restart.Width=Px(57);
         minutes.Left=preferences.Width-Px(220);

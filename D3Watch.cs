@@ -13,6 +13,43 @@ using Microsoft.Win32;
 partial class Watch : Form {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Settings = @"Software\D3Watch";
+    const string DefaultBattlePath = @"D:\b\Battle.net\Battle.net.exe";
+    string battlePath = (string)Registry.GetValue(@"HKEY_CURRENT_USER\" + Settings, "BattlePath", DefaultBattlePath) ?? DefaultBattlePath;
+
+    void ShowBattlePath() {
+        bool exists = File.Exists(battlePath);
+        pathLabel.Text = exists ? battlePath : "未找到 · " + battlePath;
+        pathLabel.ForeColor = exists ? Ink : Orange;
+        tip.SetToolTip(pathLabel, battlePath);
+    }
+
+    void ChooseBattlePath(object sender, EventArgs args) {
+        using (var picker = new OpenFileDialog {
+            Title = "选择战网程序 Battle.net.exe",
+            Filter = "战网程序 (Battle.net.exe)|Battle.net.exe",
+            RestoreDirectory = true
+        }) {
+            if (File.Exists(battlePath)) picker.InitialDirectory = Path.GetDirectoryName(battlePath);
+            if (picker.ShowDialog(this) != DialogResult.OK) return;
+            string path = picker.FileName;
+            if (!String.Equals(Path.GetFileName(path), "Battle.net.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) {
+                MessageBox.Show(this, "请选择战网安装目录下的 Battle.net.exe。", "战网程序");
+                return;
+            }
+            try {
+                Registry.SetValue(@"HKEY_CURRENT_USER\" + Settings, "BattlePath", path);
+            } catch (Exception error) {
+                MessageBox.Show(this, error.Message, "保存战网路径失败");
+                return;
+            }
+            battlePath = path;
+            ShowBattlePath();
+            missing = null;
+            nextRestart = DateTime.MinValue;
+            Record("战网路径已保存");
+        }
+    }
+
     static void OpenArmory(object sender, EventArgs args) {
         try {
             Armory.Open();
@@ -91,7 +128,7 @@ partial class Watch : Form {
         SuspendLayout();
         BuildDashboard();
         wowOnly=Option("仅诊断（暂停战网重连和暗黑 III 重启）",53,
-            (int)Registry.GetValue(@"HKEY_CURRENT_USER\"+Settings,"OnlyDiagnostics",File.Exists(@"D:\b\Battle.net\Battle.net.exe")?0:1)==1);
+            (int)Registry.GetValue(@"HKEY_CURRENT_USER\"+Settings,"OnlyDiagnostics",File.Exists(battlePath)?0:1)==1);
         using(var key=Registry.CurrentUser.CreateSubKey(Settings)) {
             reconnect=Option("重复登录弹窗持续 "+ReconnectDelay+" 秒后点击「重新连接」",103,(int)key.GetValue("Reconnect",1)!=0);
             restart=Option("暗黑 III 退出后自动重启战网并启动国服",153,(int)key.GetValue("Restart",1)!=0);
@@ -315,7 +352,7 @@ partial class Watch : Form {
                 else {
                     nextRestart=now.AddMinutes(5);
                     status.Text="正在重启战网";
-                    wowOnly.Enabled=pause.Enabled=restart.Enabled=minutes.Enabled=false;
+                    browsePath.Enabled=wowOnly.Enabled=pause.Enabled=restart.Enabled=minutes.Enabled=false;
                     await Restart(clients);
                 }
             }
@@ -332,11 +369,11 @@ partial class Watch : Form {
             tip.SetToolTip(nowGame,game.Text);
             nowGame.ForeColor=game.Text.StartsWith("运行中")?Color.Aquamarine:Color.LightSteelBlue;
             RefreshFaults();
-            if(!exiting) {pause.Enabled=wowOnly.Enabled=true;reconnect.Enabled=restart.Enabled=!wowOnly.Checked;minutes.Enabled=restart.Checked && !wowOnly.Checked;}
+            if(!exiting) {browsePath.Enabled=pause.Enabled=wowOnly.Enabled=true;reconnect.Enabled=restart.Enabled=!wowOnly.Checked;minutes.Enabled=restart.Checked && !wowOnly.Checked;}
         }
     }
     async Task Restart(Process[] clients) {
-        string path=@"D:\b\Battle.net\Battle.net.exe";
+        string path = battlePath;
         if(!File.Exists(path)) throw new FileNotFoundException("找不到战网  "+path);
         if(WowRunning() || GameId()!=0) return;
         Record("游戏持续未运行，正在重启战网");
