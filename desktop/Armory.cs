@@ -8,7 +8,7 @@ using System.Reflection;
 
 internal static class Armory
 {
-    internal const string Version = "2.5.2";
+    internal const string Version = "2.6.0";
     private const string Prefix = "D3Watch.armory/";
     internal static readonly string DirectoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3Watch", "armory");
@@ -17,7 +17,7 @@ internal static class Armory
     internal static readonly string[] Files = {
         "assets/heroes.webp", "assets/hunter.webp", "assets/items.webp",
         "style.css", "icons.js", "catalog.js", "model.js", "themes.js",
-        "followers.js", "live.js", "app.js", "index.html"
+        "followers.js", "live.js", "overlay.js", "app.js", "index.html"
     };
 
     internal static bool IsComplete(Assembly program)

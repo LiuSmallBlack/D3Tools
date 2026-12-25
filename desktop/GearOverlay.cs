@@ -1,0 +1,203 @@
+﻿using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.VisualBasic.ApplicationServices;
+
+// Each subsequent protocol launch updates the open card, retaining its position and opacity.
+internal sealed class OverlayApp : WindowsFormsApplicationBase
+{
+    private readonly GearCard initial;
+
+    internal OverlayApp(GearCard card)
+    {
+        initial = card;
+        IsSingleInstance = true;
+    }
+
+    protected override void OnCreateMainForm()
+    {
+        MainForm = new GearOverlay(initial);
+    }
+
+    protected override void OnStartupNextInstance(StartupNextInstanceEventArgs args)
+    {
+        args.BringToForeground = false;
+        if (args.CommandLine.Count == 1)
+            ((GearOverlay)MainForm).Display(GearCard.Parse(args.CommandLine[0]));
+    }
+}
+
+internal sealed class GearOverlay : Form
+{
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, Keys key);
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr window, int id);
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr window, int index, int value);
+
+    private const int ExtendedStyle = -20, Transparent = 0x20, HotKey = 0x0312;
+    private readonly Label title = new Label();
+    private readonly Label slot = new Label();
+    private readonly Label hint = new Label();
+    private readonly Label item = new Label();
+    private readonly Label[] groups = { new Label(), new Label(), new Label() };
+    private readonly TrackBar opacity = new TrackBar();
+    private readonly Button pin = new Button();
+    private GearCard card;
+    private int index;
+    private bool locked, arrows;
+    private Point dragStart;
+
+    internal GearOverlay(GearCard initial)
+    {
+        Text = "D3Tools · 游戏浮层";
+        Font = new Font("Microsoft YaHei UI", 10);
+        BackColor = Color.FromArgb(22, 22, 26);
+        ForeColor = Color.WhiteSmoke;
+        FormBorderStyle = FormBorderStyle.None;
+        TopMost = true;
+        Opacity = 0.88;
+        StartPosition = FormStartPosition.Manual;
+        Width = 358;
+        AutoScaleMode = AutoScaleMode.None;
+        AddLabel(title, 13, 4, 296, 34, Color.Silver);
+        title.Cursor = Cursors.SizeAll;
+        title.MouseDown += delegate { dragStart = PointToClient(Cursor.Position); };
+        title.MouseMove += delegate(object sender, MouseEventArgs e) {
+            if (e.Button == MouseButtons.Left)
+                Location = new Point(Cursor.Position.X - dragStart.X, Cursor.Position.Y - dragStart.Y);
+        };
+        AddButton(new Button(), "×", 310, 5, 38, delegate { Close(); });
+        AddButton(new Button(), "‹", 12, 43, 45, delegate { MoveSlot(-1); });
+        AddLabel(slot, 59, 43, 240, 31, Color.Wheat);
+        slot.TextAlign = ContentAlignment.MiddleCenter;
+        AddButton(new Button(), "›", 301, 43, 45, delegate { MoveSlot(1); });
+        AddLabel(item, 14, 80, 330, 38, Color.FromArgb(247, 188, 101));
+        item.Font = new Font(Font.FontFamily, 13, FontStyle.Bold);
+        foreach (Label group in groups) AddLabel(group, 14, 0, 330, 40, Color.WhiteSmoke);
+        groups[1].ForeColor = Color.LightBlue;
+        groups[2].ForeColor = Color.Silver;
+        AddLabel(hint, 14, 0, 335, 30, Color.Wheat);
+        hint.Font = new Font(Font.FontFamily, 9);
+        AddButton(pin, "鼠标穿透", 12, 0, 108, delegate { ToggleLock(); });
+        opacity.Left = 125;
+        opacity.Width = 220;
+        opacity.Maximum = 100;
+        opacity.Minimum = 35;
+        opacity.Value = 88;
+        opacity.TickStyle = TickStyle.None;
+        opacity.AccessibleName = "不透明度";
+        opacity.ValueChanged += delegate { Opacity = opacity.Value / 100.0; };
+        Controls.Add(opacity);
+        Display(initial);
+        Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Location = new Point(area.Right - Width - 18, area.Top + 40);
+    }
+
+    private void AddLabel(Label label, int x, int y, int width, int height, Color color)
+    {
+        label.SetBounds(x, y, width, height);
+        label.UseMnemonic = false;
+        label.AutoEllipsis = true;
+        label.ForeColor = color;
+        label.TextAlign = ContentAlignment.MiddleLeft;
+        Controls.Add(label);
+    }
+
+    private void AddButton(Button button, string text, int x, int y, int width, EventHandler click)
+    {
+        button.Text = text;
+        button.SetBounds(x, y, width, 31);
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderColor = Color.FromArgb(94, 80, 61);
+        button.Click += click;
+        Controls.Add(button);
+    }
+
+    internal void Display(GearCard next)
+    {
+        card = next;
+        title.Text = card.Title;
+        index = card.Start;
+        MoveSlot(0);
+    }
+
+    private void MoveSlot(int step)
+    {
+        index = (index + step + card.Rows.Length) % card.Rows.Length;
+        string[] row = card.Rows[index];
+        slot.Text = row[0] + "    " + (index + 1) + " / " + card.Rows.Length;
+        item.Text = row[1];
+        int y = item.Bottom;
+        string[] names = { "主要", "次要", "备选" };
+        for (int i = 0; i < groups.Length; i++) {
+            Label label = groups[i];
+            string text = row[i + 2];
+            label.Visible = text.Length > 0 || i == 0;
+            if (text.Length == 0 && i > 0) continue;
+            label.Text = names[i] + "   " + (text.Length > 0 ? text : "未选择");
+            label.Top = y;
+            label.Height = TextRenderer.MeasureText(label.Text, Font, new Size(label.Width, 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 12;
+            y = label.Bottom;
+        }
+        pin.Top = y + 8;
+        opacity.Top = pin.Top + 3;
+        hint.Top = pin.Bottom + 5;
+        Height = hint.Bottom + 6;
+        if (IsHandleCreated) {
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+        }
+    }
+
+    protected override void OnShown(EventArgs args)
+    {
+        base.OnShown(args);
+        const uint ctrlAlt = 3;
+        pin.Enabled = RegisterHotKey(Handle, 1, ctrlAlt | 0x4000, Keys.L);
+        arrows = RegisterHotKey(Handle, 2, ctrlAlt, Keys.Left) && RegisterHotKey(Handle, 3, ctrlAlt, Keys.Right);
+        if (!arrows) UnregisterHotKey(Handle, 2);
+        UpdateHint();
+    }
+
+    private void UpdateHint()
+    {
+        hint.Text = (arrows ? "Ctrl+Alt+←/→ 切换" : "切换键已占用") + "   ·   " +
+            (pin.Enabled ? "Ctrl+Alt+L " + (locked ? "解锁" : "穿透") : "穿透键已占用");
+    }
+
+    private void ToggleLock()
+    {
+        if (!pin.Enabled) return;
+        int style = GetWindowLong(Handle, ExtendedStyle);
+        // Layered windows pass mouse events through even at 100% slider position.
+        if (!locked && Opacity == 1) Opacity = 0.99;
+        SetWindowLong(Handle, ExtendedStyle, locked ? style & ~Transparent : style | Transparent);
+        locked = !locked;
+        if (!locked) Opacity = opacity.Value / 100.0;
+        pin.Text = locked ? "穿透中" : "鼠标穿透";
+        UpdateHint();
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == HotKey) {
+            int id = message.WParam.ToInt32();
+            if (id == 1) ToggleLock();
+            else if (arrows) MoveSlot(id == 2 ? -1 : 1);
+            return;
+        }
+        base.WndProc(ref message);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs args)
+    {
+        for (int id = 1; id <= 3; id++) UnregisterHotKey(Handle, id);
+        base.OnFormClosed(args);
+    }
+}

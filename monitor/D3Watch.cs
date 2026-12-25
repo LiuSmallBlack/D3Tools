@@ -4,7 +4,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,14 +49,6 @@ partial class Watch : Form {
         }
     }
 
-    static void OpenArmory(object sender, EventArgs args) {
-        try {
-            Armory.Open();
-        } catch (Exception error) {
-            MessageBox.Show(error.Message, "无法打开配装工坊");
-        }
-    }
-
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Log = Path.Combine(Local,"D3Watch","D3Watch.log");
     static readonly string[] Games = {"Diablo III","Diablo III64","Diablo IIIra","Diablo III64ra"};
@@ -81,31 +72,6 @@ partial class Watch : Form {
     string lastSummary, lastError;
     static EventWaitHandle show;
 
-    [STAThread]
-    static void Main(string[] args) {
-        if (args.Length == 1 && args[0] == "/armory") {
-            OpenArmory(null, EventArgs.Empty);
-            return;
-        }
-        Application.EnableVisualStyles();
-        try {
-            if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) {
-                Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute=true, Verb="runas" });
-                return;
-            }
-            bool created;
-            using(var mutex=new Mutex(true,"LocalD3WatchReconnect-Black",out created)) {
-                if(!created) {
-                    EventWaitHandle active;
-                    if(EventWaitHandle.TryOpenExisting("D3Watch.Show",out active)) active.Set();
-                    else MessageBox.Show("旧版监控正在运行，请先退出旧版。","D3Watch");
-                    return;
-                }
-                using(show=new EventWaitHandle(false,EventResetMode.AutoReset,"D3Watch.Show"))
-                using(var form=new Watch()) Application.Run(form);
-            }
-        } catch(Exception e) { MessageBox.Show(e.Message,"D3Watch 启动失败"); }
-    }
     CheckBox Option(string text,int y,bool value) {
         var box=new Toggle {Text=text,Left=23,Top=y,Width=733,Height=46,Checked=value};
         preferences.Controls.Add(box);

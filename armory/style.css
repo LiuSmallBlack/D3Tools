@@ -2012,3 +2012,18 @@ nav {
     max-height: 36dvh;
   }
 }
+
+.overlayLaunch {
+  display: block;
+  padding: 10px 14px;
+  text-align: center;
+  color: #f7d297;
+  background: #302519;
+  border: 1px solid #927043;
+  border-radius: 6px;
+}
+.modalbody hr {
+  border: none;
+  border-top: 1px solid #383532;
+  margin: 18px 0;
+}

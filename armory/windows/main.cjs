@@ -27,9 +27,19 @@ function createWindow() {
     respond(false),
   );
   web.on("will-navigate", (event, url) => {
-    if (url !== start) event.preventDefault();
+    if (url === start) return;
+    event.preventDefault();
+    if (/^d3gear:show\/[A-Za-z0-9_-]{1,24000}$/.test(url)) {
+      shell.openExternal(url).catch(() => dialog.showErrorBox("浮层不可用", "请安装 D3Tools 2.6 或更新版本。"));
+    }
   });
   web.setWindowOpenHandler(({ url }) => {
+    if (url === "about:blank") {
+      return { action: "allow", overrideBrowserWindowOptions: {
+        alwaysOnTop: true, width: 342, height: 360,
+        webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true },
+      } };
+    }
     const target = new URL(url);
     if (
       target.protocol === "https:" &&

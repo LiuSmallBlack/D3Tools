@@ -165,6 +165,7 @@ function profileInfo() {
   </details>`;
 }
 function render() {
+  gearOverlay.refresh();
   $("#nav").innerHTML = `<div class="bar">
     <div class="brand"><span class="crest">Ⅲ</span><div>庇护之地<small>D3 ARMORY</small></div></div>
     <nav>${btn("editor", "配装模拟器", "Swords", "current")}${btn("live", "国服天梯", "Crown")}${btn("templates", "流派库", "Library")}${btn("saved", "我的配装", "Bookmark")}${installerLink}</nav>
@@ -179,6 +180,7 @@ function render() {
           ? "预览"
           : "未保存";
   const actions =
+    btn("overlay", "游戏浮层", "ExternalLink") +
     btn("newBuild", "新建", "Plus") +
     btn("clone", b.id ? "复制当前" : "复制为我的配装", "Copy") +
     btn("save", "保存配装", "Save", "gold");
@@ -1002,6 +1004,12 @@ document.addEventListener("click", (event) => {
   const [action, param, key] = button.dataset.do.split(":"),
     i = Number(param);
   switch (action) {
+    case "overlay":
+      gearOverlay.menu();
+      break;
+    case "overlayWeb":
+      gearOverlay.openWeb();
+      break;
     case "checkOverview":
       show("属性汇总", overview(), "small");
       break;

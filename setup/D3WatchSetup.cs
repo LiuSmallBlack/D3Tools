@@ -11,6 +11,7 @@ internal static class D3WatchSetup
 {
     private const string ProductName = "D3Tools";
     private const string LegacyName = "暗黑3自动恢复监控";
+    private const string OverlayKey = @"Software\Classes\d3gear";
     private const string MainResource = "D3Watch.D3Watch.exe";
     private static readonly string InstallDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3Watch");
     private static readonly string DesktopDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -63,6 +64,12 @@ internal static class D3WatchSetup
         CreateShortcut(Path.Combine(StartMenuDirectory, "暗黑3配装工坊.lnk"), command, InstallDirectory, "打开本地配装工坊", "/armory");
         CreateShortcut(Path.Combine(StartMenuDirectory, "卸载 " + ProductName + ".lnk"), setup, InstallDirectory, "卸载 D3Tools", "/uninstall");
 
+        using (RegistryKey protocol = Registry.CurrentUser.CreateSubKey(OverlayKey)) {
+            protocol.SetValue("", "URL:D3Tools Gear Overlay");
+            protocol.SetValue("URL Protocol", "");
+            using (RegistryKey launch = protocol.CreateSubKey(@"shell\open\command"))
+                launch.SetValue("", "\"" + command + "\" /overlay \"%1\"");
+        }
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath))
         {
             key.SetValue("DisplayName", ProductName);
@@ -117,6 +124,7 @@ internal static class D3WatchSetup
         try { EnsureClosed(); } catch (Exception error) { MessageBox.Show(error.Message); return 1; }
         using (RegistryKey run = Registry.CurrentUser.CreateSubKey(RunKeyPath)) run.DeleteValue("D3Watch", false);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, false);
+        Registry.CurrentUser.DeleteSubKeyTree(OverlayKey, false);
         DeleteFile(Path.Combine(DesktopDirectory, ProductName + ".lnk"));
         foreach (string name in new[] { ProductName, "卸载 " + ProductName, "暗黑3配装工坊" })
             DeleteFile(Path.Combine(StartMenuDirectory, name + ".lnk"));
